@@ -23,17 +23,21 @@ import (
 var ErrHeaderParse error = errors.New("Unable to parse YAML header")
 var DocParseRegex *regexp.Regexp
 
+type DocumentBase struct {
+	Path     string    `yaml:"-" json:"path"`
+	Title    string    `yaml:"title" json:"title"`
+	FileTime time.Time `yaml:"-" json:"filetime"`
+	Authors  []string  `yaml:"-" json:"authors"`
+	Tags     []string  `yaml:"tags,omitempty" json:"tags"`
+	Links    []string  `yaml:"-" json:"links"`
+}
+
 type Document struct {
-	Path      string    `yaml:"-" json:"path"`
-	Title     string    `yaml:"title" json:"title"`
-	Date      time.Time `yaml:"-" json:"date"`
-	FileTime  time.Time `yaml:"-" json:"filetime"`
-	Authors   []string  `yaml:"-" json:"authors"`
-	Tags      []string  `yaml:"tags,omitempty" json:"tags"`
-	Links     []string  `yaml:"-" json:"links"`
-	Headings  string    `yaml:"-" json:"headings"`
-	OtherMeta string    `yaml:"-" json:"meta"`
-	parseOpts ParseOpts
+	DocumentBase `yaml:",inline"`
+	Date         time.Time `yaml:"-" json:"date"`
+	Headings     string    `yaml:"-" json:"headings"`
+	OtherMeta    string    `yaml:"-" json:"meta"`
+	parseOpts    ParseOpts
 }
 
 type ParseOpts struct {
@@ -91,12 +95,9 @@ func (doc *Document) MarshalYAML() ([]byte, error) {
 func (doc *Document) UnmarshalYAML(node ast.Node) error {
 	// parse top level fields
 	type alias Document
-	var temp alias
-	if err := yaml.NodeToValue(node, &temp); err != nil {
+	if err := yaml.NodeToValue(node, (*alias)(doc)); err != nil {
 		return err
 	}
-	doc.Title = temp.Title
-	doc.Tags = temp.Tags
 
 	mapnode, ok := node.(*ast.MappingNode)
 	if !ok {
@@ -187,32 +188,32 @@ func (doc *Document) parseAuthor(node ast.Node) error {
 	return nil
 }
 
-func (doc Document) Equal(other Document) bool {
-	if len(doc.Authors) != len(other.Authors) || len(doc.Tags) != len(other.Tags) || len(doc.Links) != len(other.Links) || doc.Path != other.Path || doc.Title != other.Title || doc.OtherMeta != other.OtherMeta || doc.Headings != other.Headings || !doc.Date.Equal(other.Date) {
+func (docBase DocumentBase) Equal(other DocumentBase) bool {
+	if len(docBase.Authors) != len(other.Authors) || len(docBase.Tags) != len(other.Tags) || len(docBase.Links) != len(other.Links) || docBase.Path != other.Path || docBase.Title != other.Title {
 		return false
 	}
 
-	if !slices.Equal(doc.Authors, other.Authors) {
+	// assumes ordering of authors is meaningful
+	if !slices.Equal(docBase.Authors, other.Authors) {
 		return false
 	}
-
-	slices.Sort(doc.Tags)
+	slices.Sort(docBase.Tags)
 	slices.Sort(other.Tags)
-	for i := range doc.Tags {
-		if doc.Tags[i] != other.Tags[i] {
-			return false
-		}
+	if !slices.Equal(docBase.Tags, other.Tags) {
+		return false
 	}
 
-	slices.Sort(doc.Links)
+	slices.Sort(docBase.Links)
 	slices.Sort(other.Links)
-	for i := range doc.Links {
-		if doc.Links[i] != other.Links[i] {
-			return false
-		}
+	if !slices.Equal(docBase.Links, other.Links) {
+		return false
 	}
 
 	return true
+}
+
+func (doc Document) Equal(other Document) bool {
+	return doc.DocumentBase.Equal(other.DocumentBase) || doc.OtherMeta != other.OtherMeta || doc.Headings != other.Headings || !doc.Date.Equal(other.Date)
 }
 
 func visit(file InfoPath, visitQueue chan<- InfoPath, filterQueue chan<- InfoPath, ignoreHidden bool, wg *sync.WaitGroup) {

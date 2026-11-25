@@ -351,7 +351,11 @@ func TestIndex_ParseOne(t *testing.T) {
 				return
 			}
 
-			if !got.Equal(*tt.want) {
+			if !got.DocumentBase.Equal(tt.want.DocumentBase) {
+				t.Error("Recieved document base is not equal")
+				t.Logf("Got  = %+v", got.DocumentBase)
+				t.Logf("Want = %+v", tt.want.DocumentBase)
+			} else if !got.Equal(*tt.want) {
 				t.Error("Recieved document is not equal")
 				t.Logf("Got  = %+v", got)
 				t.Logf("Want = %+v", tt.want)
