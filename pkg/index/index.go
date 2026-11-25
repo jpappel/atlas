@@ -42,7 +42,7 @@ type Document struct {
 
 type ParseOpts struct {
 	ParseMeta       bool
-	ParseHeadings   bool
+	ParseHeadings   bool // TODO: rename to outline to better describe pdf and md structure
 	ParseLinks      bool
 	IgnoreDateError bool
 	IgnoreMetaError bool
