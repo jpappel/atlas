@@ -164,7 +164,9 @@ func (s Statements) buildCompile(b *strings.Builder, delim string) ([]any, error
 						args = append(args, arg)
 					}
 					if idx != len(opStmts)-1 {
-						b.WriteString(" " + delim + " ")
+						b.WriteString(" ")
+						b.WriteString(delim)
+						b.WriteString(" ")
 					}
 					sCount++
 					idx++
