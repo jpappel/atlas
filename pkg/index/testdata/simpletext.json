@@ -1,0 +1,18 @@
+{
+  "pages": {
+    "1": {
+      "content": {
+        "text": [
+          {
+            "value": "Test",
+            "pos": [50, 100],
+            "font": {
+              "name": "Helvetica",
+              "size": 24
+            }
+          }
+        ]
+      }
+    }
+  }
+}

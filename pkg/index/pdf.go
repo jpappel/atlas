@@ -6,10 +6,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jpappel/atlas/pkg/util"
 	pdfcpu "github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	types "github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
+
+type PdfDateParseError struct {
+	s string
+}
 
 type Bookmark struct {
 	Text     string
@@ -26,6 +30,10 @@ type PdfDocument struct {
 type PdfParseOpts struct {
 	ParseOpts
 	Model *model.Configuration
+}
+
+func (e *PdfDateParseError) Error() string {
+	return "Failed to pase datetime in PDF: " + e.s
 }
 
 func (self PdfDocument) Equal(other PdfDocument) bool {
@@ -60,9 +68,10 @@ func ParsePdf(ctx context.Context, path string, opts PdfParseOpts) (*PdfDocument
 		}
 	} else {
 		// TODO: change this to only accpet the default pdf modification date format
-		pdf.FileTime, err = util.ParseDateTime(info.ModificationDate)
-		if err != nil && !opts.IgnoreDateError {
-			return nil, err
+		var ok bool
+		pdf.FileTime, ok = types.DateTime(info.ModificationDate, false)
+		if !ok && !opts.IgnoreDateError {
+			return nil, &PdfDateParseError{info.ModificationDate}
 		}
 	}
 	if strings.TrimSpace(info.Author) == "" {
@@ -102,7 +111,10 @@ func ParsePdf(ctx context.Context, path string, opts PdfParseOpts) (*PdfDocument
 	if err != nil {
 		return nil, err
 	}
-	pdf.Images = images
+	// NOTE: for some *interesting* reason pdfcpu prepends a string of how many
+	//       images were found in the pdf to the slice, a data structure which
+	//       already tracks its length...
+	pdf.Images = images[1:]
 
 	return pdf, nil
 }

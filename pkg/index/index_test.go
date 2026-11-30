@@ -142,6 +142,7 @@ func TestIndex_Filter(t *testing.T) {
 }
 
 func newTestFile(t *testing.T, name string) (*os.File, string) {
+	t.Helper()
 	dir := t.TempDir()
 	path := dir + "/" + name
 	f, err := os.Create(path)
