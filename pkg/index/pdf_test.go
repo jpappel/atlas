@@ -136,6 +136,34 @@ func TestParsePdf(t *testing.T) {
 			&index.PdfDocument{PageCount: 1, Headings: "# Top Level 1 UwU\n## UwU A\n### Deepest UwU\n## UwU B\n# Top Level 2 OwO\n# Top Level 3 MwM"},
 			nil,
 		},
+		{
+			"links",
+			func(t *testing.T) (string, error) {
+				properties := map[string]string{}
+				path, err := newTestPdfWithProps(t, "testdata/simpletext.json", properties)
+				if err != nil {
+					return "", err
+				}
+
+				annots := map[int][]model.AnnotationRenderer{
+					1: {
+						model.LinkAnnotation{URI: "https://fsf.org", SubType: model.AnnLink},
+						model.LinkAnnotation{URI: "https://neovim.io", SubType: model.AnnLink},
+						model.LinkAnnotation{URI: "mailto:mail@test.com", SubType: model.AnnLink},
+					},
+				}
+				if err := pdfcpu_api.AddAnnotationsMapFile(t.Context(), path, "", annots, pdfCpuConf, true); err != nil {
+					return "", err
+				}
+
+				return path, nil
+			},
+			index.PdfParseOpts{ParseLinks: true},
+			&index.PdfDocument{PageCount: 1, Links: []string{
+				"https://fsf.org", "https://neovim.io", "mailto:mail@test.com",
+			}},
+			nil,
+		},
 	}
 
 	for _, tt := range tests {

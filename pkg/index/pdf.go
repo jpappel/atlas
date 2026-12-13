@@ -2,6 +2,7 @@ package index
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -90,6 +91,7 @@ func ParsePdf(ctx context.Context, path string, opts PdfParseOpts) (*PdfDocument
 	}
 	pdf.Tags = info.Keywords
 
+	// TODO: consider placing page numbers in field
 	if opts.ParseHeadings {
 		toplevel, err := pdfcpu_api.Bookmarks(ctx, f, opts.Model)
 		if err != nil {
@@ -126,7 +128,7 @@ func ParsePdf(ctx context.Context, path string, opts PdfParseOpts) (*PdfDocument
 				}
 				b.WriteByte(' ')
 				b.WriteString(bm.Title)
-				b.WriteByte('\n') // will lead to trailing newline
+				b.WriteByte('\n')
 
 				if len(bm.Kids) != 0 {
 					depth += 1
@@ -143,16 +145,32 @@ func ParsePdf(ctx context.Context, path string, opts PdfParseOpts) (*PdfDocument
 	}
 
 	// TODO: get links
-	// if opts.ParseLinks {
-	// 	annots, err := pdfcpu.Annotations(ctx, f, pageRange, opts.Model)
-	// 	if err != nil {
-	// 		return nil, err
-	// 	}
-	// 	for pageNum, pageAnnots := range annots {
-	// 		for annotType, annot := range pageAnnots {
-	// 		}
-	// 	}
-	// }
+	if opts.ParseLinks {
+		docAnnots, err := pdfcpu_api.Annotations(ctx, f, pageRange, opts.Model)
+		if err != nil {
+			return nil, err
+		}
+		// TODO: come up with sane names for this evil api
+		for _, pageAnnots := range docAnnots {
+			for annotType, annot := range pageAnnots {
+				if annotType == model.AnnLink {
+					for _, a := range annot.Map {
+						linkAnnot, ok := a.(model.LinkAnnotation)
+						if !ok {
+							f.Close()
+							panic("annotation is not a link annotation! It really is a:" +
+								model.AnnotTypeStrings[a.Type()])
+						}
+						if len(linkAnnot.URI) > 0 {
+							pdf.Links = append(pdf.Links, linkAnnot.URI)
+						} else if linkAnnot.Dest != nil {
+							pdf.Links = append(pdf.Links, fmt.Sprintf("Page %d %s", linkAnnot.Dest.PageNr, linkAnnot.Dest))
+						}
+					}
+				}
+			}
+		}
+	}
 
 	images, err := pdfcpu_api.ListImages(ctx, f, pageRange, opts.Model)
 	if err != nil {
