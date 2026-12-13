@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jpappel/atlas/pkg/index"
-	pdfcpu "github.com/pdfcpu/pdfcpu/pkg/api"
+	pdfcpu_api "github.com/pdfcpu/pdfcpu/pkg/api"
+	pdfcpu "github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
@@ -24,11 +26,23 @@ func newTestPdf(ctx context.Context, workDir string, jsonPath string) (string, e
 	basename := "base.pdf"
 	path := filepath.Join(workDir, basename)
 
-	if err := pdfcpu.CreateFile(ctx, "", jsonPath, path, nil); err != nil {
+	if err := pdfcpu_api.CreateFile(ctx, "", jsonPath, path, nil); err != nil {
 		return "", err
 	}
 
 	return path, nil
+}
+
+func newTestPdfWithProps(t *testing.T, jsonPath string, properties map[string]string) (string, error) {
+	t.Helper()
+
+	dir := t.TempDir()
+	path, err := newTestPdf(t.Context(), dir, jsonPath)
+	if err != nil {
+		return "", err
+	}
+
+	return path, pdfcpu_api.AddPropertiesFile(t.Context(), path, path, properties, pdfCpuConf)
 }
 
 func TestParsePdf(t *testing.T) {
@@ -42,22 +56,84 @@ func TestParsePdf(t *testing.T) {
 		{
 			"Title Only",
 			func(t *testing.T) (string, error) {
-				t.Helper()
+				properties := map[string]string{
+					"Title": "a nice title",
+				}
+				return newTestPdfWithProps(t, "testdata/simpletext.json", properties)
+			},
+			index.PdfParseOpts{Model: nil},
+			&index.PdfDocument{Title: "a nice title", PageCount: 1},
+			nil,
+		},
+		{
+			"title and authors",
+			func(t *testing.T) (string, error) {
+				properties := map[string]string{
+					"Title":  "Abstract Algebra",
+					"Author": strings.Join([]string{"David S. Dummit", "Richard M. Foote"}, "; "),
+				}
+				return newTestPdfWithProps(t, "testdata/simpletext.json", properties)
+			},
+			index.PdfParseOpts{},
+			&index.PdfDocument{Title: "Abstract Algebra", PageCount: 1, Authors: []string{"David S. Dummit", "Richard M. Foote"}},
+			nil,
+		},
+		// TODO: test creation date/filetime
+		//       pdfcpu doesn't allow setting either of these fields directly
+		{
+			"keywords/tags",
+			func(t *testing.T) (string, error) {
+				properties := map[string]string{}
+				keywords := []string{"redfish", "bluefish"}
 
-				dir := t.TempDir()
-				path, err := newTestPdf(t.Context(), dir, "testdata/simpletext.json")
+				path, err := newTestPdfWithProps(t, "testdata/simpletext.json", properties)
 				if err != nil {
 					return "", err
 				}
 
-				properties := map[string]string{
-					"Title": "a nice title",
+				if err := pdfcpu_api.AddKeywordsFile(t.Context(), path, "", keywords, pdfCpuConf); err != nil {
+					return "", err
 				}
 
-				return path, pdfcpu.AddPropertiesFile(t.Context(), path, path, properties, pdfCpuConf)
+				return path, nil
 			},
-			index.PdfParseOpts{Model: nil},
-			&index.PdfDocument{Title: "a nice title", PageCount: 1},
+			index.PdfParseOpts{},
+			&index.PdfDocument{Tags: []string{"redfish", "bluefish"}, PageCount: 1},
+			nil,
+		},
+		{
+			"outline/table of contents",
+			func(t *testing.T) (string, error) {
+				properties := map[string]string{}
+
+				path, err := newTestPdfWithProps(t, "testdata/simpletext.json", properties)
+				if err != nil {
+					return "", err
+				}
+
+				bookmarks := []pdfcpu.Bookmark{
+					{
+						Title:    "Top Level 1 UwU",
+						PageFrom: 1,
+						PageThru: 1,
+						Kids: []pdfcpu.Bookmark{
+							{Title: "UwU A", PageFrom: 1, PageThru: 1, Kids: []pdfcpu.Bookmark{
+								{Title: "Deepest UwU", PageFrom: 1, PageThru: 1}},
+							},
+							{Title: "UwU B", PageFrom: 1, PageThru: 1},
+						},
+					},
+					{Title: "Top Level 2 OwO", PageFrom: 1, PageThru: 1},
+					{Title: "Top Level 3 MwM", PageFrom: 1, PageThru: 1},
+				}
+				if err := pdfcpu_api.AddBookmarksFile(t.Context(), path, "", bookmarks, false, pdfCpuConf); err != nil {
+					return "", err
+				}
+
+				return path, nil
+			},
+			index.PdfParseOpts{ParseHeadings: true},
+			&index.PdfDocument{PageCount: 1, Headings: "# Top Level 1 UwU\n## UwU A\n### Deepest UwU\n## UwU B\n# Top Level 2 OwO\n# Top Level 3 MwM"},
 			nil,
 		},
 	}
@@ -69,7 +145,6 @@ func TestParsePdf(t *testing.T) {
 				t.Fatal("Unable to create test pdf:", err)
 			}
 			tt.want.Path = path
-
 
 			got, gotErr := index.ParsePdf(t.Context(), path, tt.opts)
 			if !errors.Is(gotErr, tt.wantErr) {

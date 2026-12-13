@@ -27,6 +27,7 @@ type DocumentBase struct {
 	Path     string    `yaml:"-" json:"path"`
 	Title    string    `yaml:"title" json:"title"`
 	FileTime time.Time `yaml:"-" json:"filetime"`
+	Headings string    `yaml:"-" json:"headings"`
 	Authors  []string  `yaml:"-" json:"authors"`
 	Tags     []string  `yaml:"tags,omitempty" json:"tags"`
 	Links    []string  `yaml:"-" json:"links"`
@@ -35,7 +36,6 @@ type DocumentBase struct {
 type Document struct {
 	DocumentBase `yaml:",inline"`
 	Date         time.Time `yaml:"-" json:"date"`
-	Headings     string    `yaml:"-" json:"headings"`
 	OtherMeta    string    `yaml:"-" json:"meta"`
 	parseOpts    ParseOpts
 }
@@ -189,7 +189,7 @@ func (doc *Document) parseAuthor(node ast.Node) error {
 }
 
 func (docBase DocumentBase) Equal(other DocumentBase) bool {
-	if len(docBase.Authors) != len(other.Authors) || len(docBase.Tags) != len(other.Tags) || len(docBase.Links) != len(other.Links) || docBase.Path != other.Path || docBase.Title != other.Title {
+	if len(docBase.Authors) != len(other.Authors) || len(docBase.Tags) != len(other.Tags) || len(docBase.Links) != len(other.Links) || docBase.Path != other.Path || docBase.Title != other.Title || docBase.Headings != other.Headings {
 		return false
 	}
 
@@ -213,7 +213,7 @@ func (docBase DocumentBase) Equal(other DocumentBase) bool {
 }
 
 func (doc Document) Equal(other Document) bool {
-	return doc.DocumentBase.Equal(other.DocumentBase) || doc.OtherMeta != other.OtherMeta || doc.Headings != other.Headings || !doc.Date.Equal(other.Date)
+	return doc.DocumentBase.Equal(other.DocumentBase) || doc.OtherMeta != other.OtherMeta || !doc.Date.Equal(other.Date)
 }
 
 func visit(file InfoPath, visitQueue chan<- InfoPath, filterQueue chan<- InfoPath, ignoreHidden bool, wg *sync.WaitGroup) {

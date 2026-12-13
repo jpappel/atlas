@@ -6,18 +6,14 @@ import (
 	"slices"
 	"strings"
 
-	pdfcpu "github.com/pdfcpu/pdfcpu/pkg/api"
+	pdfcpu_api "github.com/pdfcpu/pdfcpu/pkg/api"
+	pdfcpu "github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	types "github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
 )
 
 type PdfDateParseError struct {
 	s string
-}
-
-type Bookmark struct {
-	Text     string
-	Children *[]Bookmark
 }
 
 type PdfDocument struct {
@@ -53,27 +49,34 @@ func ParsePdf(ctx context.Context, path string, opts PdfParseOpts) (*PdfDocument
 	}
 	defer f.Close()
 
-	info, err := pdfcpu.PDFInfo(ctx, f, "FILENAME", pageRange, false, opts.Model)
+	info, err := pdfcpu_api.PDFInfo(ctx, f, "FILENAME", pageRange, false, opts.Model)
 	if err != nil {
 		return nil, err
 	}
 
 	pdf.Title = info.Title
 	pdf.PageCount = info.PageCount
-	if info.ModificationDate == "" {
-		if finfo, err := f.Stat(); err != nil {
-			return nil, err
-		} else {
-			pdf.FileTime = finfo.ModTime()
+
+	if info.CreationDate != "" {
+		var ok bool
+		pdf.FileTime, ok = types.DateTime(info.CreationDate, false)
+		if !ok && !opts.IgnoreDateError {
+			return nil, &PdfDateParseError{info.CreationDate}
 		}
-	} else {
-		// TODO: change this to only accpet the default pdf modification date format
+	} else if info.ModificationDate != "" {
 		var ok bool
 		pdf.FileTime, ok = types.DateTime(info.ModificationDate, false)
 		if !ok && !opts.IgnoreDateError {
 			return nil, &PdfDateParseError{info.ModificationDate}
 		}
+	} else {
+		if finfo, err := f.Stat(); err != nil {
+			return nil, err
+		} else {
+			pdf.FileTime = finfo.ModTime()
+		}
 	}
+
 	if strings.TrimSpace(info.Author) == "" {
 		pdf.Authors = nil
 	} else {
@@ -87,14 +90,57 @@ func ParsePdf(ctx context.Context, path string, opts PdfParseOpts) (*PdfDocument
 	}
 	pdf.Tags = info.Keywords
 
-	// is hierarchical tree
-	// if opts.ParseHeadings {
-	// 	// TODO: figure out proper storage format
-	// 	bookmarks, err := pdfcpu.Bookmarks(ctx, f, opts.Model)
-	// 	if err != nil {
-	// 		return nil, err
-	// 	}
-	// }
+	if opts.ParseHeadings {
+		toplevel, err := pdfcpu_api.Bookmarks(ctx, f, opts.Model)
+		if err != nil {
+			return nil, err
+		}
+
+		depth := 1
+		b := strings.Builder{}
+		stack := make([]pdfcpu.Bookmark, 0, 8)
+		// reverse iteration is needed to preserve heading ordering
+		for i, root_bm := range toplevel {
+			b.WriteString("# ")
+			b.WriteString(root_bm.Title)
+
+			if len(root_bm.Kids) != 0 {
+				b.WriteByte('\n')
+				depth += 1
+				for _, kid := range slices.Backward(root_bm.Kids) {
+					stack = append(stack, kid)
+				}
+			} else {
+				if i != len(toplevel)-1 {
+					b.WriteByte('\n')
+				}
+				continue
+			}
+
+			for len(stack) != 0 {
+				bm := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+
+				for range depth {
+					b.WriteByte('#')
+				}
+				b.WriteByte(' ')
+				b.WriteString(bm.Title)
+				b.WriteByte('\n') // will lead to trailing newline
+
+				if len(bm.Kids) != 0 {
+					depth += 1
+					for _, kid := range slices.Backward(bm.Kids) {
+						stack = append(stack, kid)
+					}
+				} else {
+					depth -= 1
+				}
+			}
+		}
+
+		pdf.Headings = b.String()
+	}
 
 	// TODO: get links
 	// if opts.ParseLinks {
@@ -102,12 +148,13 @@ func ParsePdf(ctx context.Context, path string, opts PdfParseOpts) (*PdfDocument
 	// 	if err != nil {
 	// 		return nil, err
 	// 	}
-	// 	for k, v := range annots {
-	// 		model.PgAnnots
+	// 	for pageNum, pageAnnots := range annots {
+	// 		for annotType, annot := range pageAnnots {
+	// 		}
 	// 	}
 	// }
 
-	images, err := pdfcpu.ListImages(ctx, f, pageRange, opts.Model)
+	images, err := pdfcpu_api.ListImages(ctx, f, pageRange, opts.Model)
 	if err != nil {
 		return nil, err
 	}
