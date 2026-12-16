@@ -487,6 +487,7 @@ func (q Query) Get(ctx context.Context, indexRoot string) (*index.Index, error) 
 		Root:      indexRoot,
 		Documents: docs,
 		Filters:   index.DefaultFilters(),
+		PdfFilters: index.DefaultPdfFilters(),
 	}
 
 	return idx, nil

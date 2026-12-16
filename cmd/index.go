@@ -52,11 +52,28 @@ func NewIndexFlagSet(flags *IndexFlags) *flag.FlagSet {
 				flags.Filters = flags.Filters[:0]
 			}
 
-			filter, err := index.ParseFilter(s)
+			filters, err := index.ParseFilter(s)
 			if err != nil {
 				return err
 			}
-			flags.Filters = append(flags.Filters, filter)
+			flags.Filters = append(flags.Filters, filters)
+
+			return nil
+		})
+	fs.Func("pdfFilter",
+		"accept or reject pdf files from indexing, applied in supplied order"+
+			"\n(default Ext_.pdf, MaxSize_104857600, PdfMagic\n"+
+			index.FilterHelp,
+		func(s string) error {
+			if !customFilters {
+				flags.PdfFilters = flags.PdfFilters[:0]
+			}
+
+			filters, err := index.ParseFilter(s)
+			if err != nil {
+				return err
+			}
+			flags.PdfFilters = append(flags.PdfFilters, filters)
 
 			return nil
 		})

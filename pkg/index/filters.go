@@ -301,7 +301,7 @@ func DefaultFilters() []DocFilter {
 func DefaultPdfFilters() []DocFilter {
 	return []DocFilter{
 		ExtensionFilter{".pdf"},
-		MagicNumberFilter{[]byte{0x25, 0x50, 0x44, 0x46, 0x2D}},
 		MaxFilesizeFilter{100 * 1024 * 1024}, // 100 mb (quite large)
+		MagicNumberFilter{[]byte{0x25, 0x50, 0x44, 0x46, 0x2D}},
 	}
 }

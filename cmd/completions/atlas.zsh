@@ -63,6 +63,7 @@ _atlas_index() {
     )
     filters=(
         'YAMLHeader'
+        'PdfMagic'
         'Ext_'
         'Extension_'
         'MaxSize_'
@@ -89,6 +90,7 @@ _atlas_index() {
         '-ignoreHeadings[avoid parsing file contents for section headings]' \
         '-ignoreHidden[ignore hidden files while crawling]' \
         '-filter[accept or reject files from indexing, applied in supplied order (default Ex_.md, MaxSize_204800, YAMLHeader, ExcludeParent_templates)]:filter:'
+        '-pdfFilter[accept or reject pdf files from indexing, applied in supplied order (default Ex_.pdf, MaxSize_104857600, PdfMagic)]:filter:'
 }
 
 _atlas_server() {

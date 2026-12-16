@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -31,6 +32,14 @@ func (idx Index) String() string {
 	for i, docFilter := range idx.Filters {
 		b.WriteString(docFilter.String())
 		if i != len(idx.Filters) {
+			b.WriteByte(',')
+		}
+	}
+	b.WriteByte('\n')
+	fmt.Fprintf(&b, "PdfFilters[%d]: ", len(idx.PdfFilters))
+	for i, docFilter := range idx.PdfFilters {
+		b.WriteString(docFilter.String())
+		if i != len(idx.PdfFilters) {
 			b.WriteByte(',')
 		}
 	}
@@ -115,19 +124,27 @@ func (idx Index) Traverse(numWorkers uint, ignoreHidden bool) []string {
 }
 
 func (idx Index) FilterOne(path string) bool {
-	info, err := os.Stat(string(path))
+	info, err := os.Stat(path)
 	if err != nil {
 		return false
 	}
 
-	f, err := os.Open(string(path))
+	f, err := os.Open(path)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
 
-	for _, docFilter := range idx.Filters {
-		if !docFilter.Filter(InfoPath{string(path), info}, f) {
+	ip := InfoPath{path, info}
+	var filterList []DocFilter
+	if filepath.Ext(path) == ".pdf" {
+		filterList = idx.PdfFilters
+	} else {
+		filterList = idx.Filters
+	}
+
+	for _, filter := range filterList {
+		if !filter.Filter(ip, f) {
 			return false
 		}
 		if _, err := f.Seek(0, io.SeekStart); err != nil {
