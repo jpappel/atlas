@@ -15,6 +15,7 @@ import (
 
 type IndexFlags struct {
 	Filters    []index.DocFilter
+	PdfFilters []index.DocFilter // TODO: implement
 	Subcommand string
 	index.ParseOpts
 }
@@ -77,7 +78,7 @@ func RunIndex(gFlags GlobalFlags, iFlags IndexFlags, db *data.Query) byte {
 		if slog.Default().Enabled(context.Background(), slog.LevelDebug) {
 			filterNames := make([]string, 0, len(iFlags.Filters))
 			for _, filter := range iFlags.Filters {
-				filterNames = append(filterNames, filter.Name)
+				filterNames = append(filterNames, filter.String())
 			}
 			slog.Default().Debug("index",
 				slog.String("indexRoot", gFlags.IndexRoot),

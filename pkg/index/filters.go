@@ -1,6 +1,7 @@
 package index
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -11,13 +12,14 @@ import (
 	"strings"
 )
 
-type DocFilter struct {
-	Name   string
-	Filter func(InfoPath, io.ReadSeeker) bool
+type DocFilter interface {
+	String() string
+	Filter(InfoPath, io.ReadSeeker) bool
 }
 
 const FilterHelp string = `
 YAMLHeader                                      - reject files without YAML header
+PdfMagic                                        - reject files withotu the PDF magic number
 Ext,Extension_<ext>                             - accept files ending with <ext>
 MaxSize,MaxFilesize_<size>                      - accept files of at most <size> bytes
 ExcludeName,ExcludeFilename_<name1>,...,<nameN> - reject files with names in list
@@ -26,130 +28,184 @@ ExcludeParent_<dir>                             - reject files if <dir> is a par
 IncludeRegex_<pattern>                          - accept files whose path matches <pattern>
 ExcludeRegex_<pattern>                          - reject files whose path matches <pattern>`
 
+// Always true
+type TrueFilter struct{}
+
+func (f TrueFilter) String() string                          { return "True Filter" }
+func (f TrueFilter) Filter(_ InfoPath, _ io.ReadSeeker) bool { return true }
+
+// Always false
+type FalseFilter struct{}
+
+func (f FalseFilter) String() string                          { return "False Filter" }
+func (f FalseFilter) Filter(_ InfoPath, _ io.ReadSeeker) bool { return false }
+
 func ParseFilter(s string) (DocFilter, error) {
 	name, param, found := strings.Cut(s, "_")
 
 	// paramless filters
-	if name == "YAMLHeader" {
-		return YamlHeaderFilter, nil
+	switch name {
+	case "YAMLHeader":
+		return YamlHeaderFilter{}, nil
+	case "PdfMagic":
+		return MagicNumberFilter{[]byte{0x25, 0x50, 0x44, 0x46, 0x2D}}, nil
 	}
 
 	if !found {
-		return DocFilter{}, fmt.Errorf("Expected parameter with filter %s", name)
+		return FalseFilter{}, fmt.Errorf("Expected parameter with filter %s", name)
 	}
 
 	switch name {
 	case "Ext", "Extension":
-		return NewExtensionFilter(param), nil
+		return ExtensionFilter{param}, nil
 	case "MaxSize", "MaxFilesize":
 		size, err := strconv.ParseInt(param, 10, 64)
 		if err != nil {
-			return DocFilter{}, err
+			return FalseFilter{}, err
 		}
-		return NewMaxFilesizeFilter(size), nil
+		return MaxFilesizeFilter{size}, nil
 	case "ExcludeName", "ExcludeFilename":
-		return NewExcludeFilenameFilter(strings.Split(param, ",")), nil
+		return ExcludeFilenameFilter{strings.Split(param, ",")}, nil
 	case "IncludeName", "IncludeFilename":
-		return NewIncludeFilenameFilter(strings.Split(param, ",")), nil
+		return IncludeFilenameFilter{strings.Split(param, ",")}, nil
 	case "ExcludeParent":
-		return NewExcludeParentFilter(param), nil
+		return ExcludeParentFilter{param}, nil
 	case "IncludeRegex":
 		filter, err := NewIncludeRegexFilter(param)
 		if err != nil {
-			return DocFilter{}, err
+			return FalseFilter{}, err
 		}
 		return filter, nil
 	case "ExcludeRegex":
 		filter, err := NewIncludeRegexFilter(param)
 		if err != nil {
-			return DocFilter{}, err
+			return FalseFilter{}, err
 		}
 		return filter, nil
 	default:
-		return DocFilter{}, fmt.Errorf("Unrecognized filter %s, see FILTERS", s)
+		return TrueFilter{}, fmt.Errorf("Unrecognized filter %s, see FILTERS", s)
 	}
 }
 
-func NewExtensionFilter(ext string) DocFilter {
-	return DocFilter{
-		ext + " Filter",
-		func(ip InfoPath, _ io.ReadSeeker) bool {
-			return filepath.Ext(ip.Path) == ext
-		},
-	}
+// Allow files ending in .{ext}
+type ExtensionFilter struct {
+	Ext string
 }
 
-func NewMaxFilesizeFilter(size int64) DocFilter {
-	return DocFilter{
-		fmt.Sprintf("Max Size Filter %d", size),
-		func(ip InfoPath, _ io.ReadSeeker) bool {
-			return ip.Info.Size() <= size
-		},
-	}
+func (filter ExtensionFilter) Filter(ip InfoPath, _ io.ReadSeeker) bool {
+	return filepath.Ext(ip.Path) == filter.Ext
+}
+func (filter ExtensionFilter) String() string {
+	return filter.Ext + " Filter"
 }
 
-func NewExcludeFilenameFilter(excluded []string) DocFilter {
-	return DocFilter{
-		"Excluded Filename filter",
-		func(ip InfoPath, _ io.ReadSeeker) bool {
-			filename := filepath.Base(ip.Path)
-			return !slices.Contains(excluded, filename)
-		},
-	}
+type MaxFilesizeFilter struct {
+	MaxSize int64
 }
 
-func NewIncludeFilenameFilter(included []string) DocFilter {
-	return DocFilter{
-		"Included Filename filter",
-		func(ip InfoPath, _ io.ReadSeeker) bool {
-			filename := filepath.Base(ip.Path)
-			return slices.Contains(included, filename)
-		},
-	}
+func (filter MaxFilesizeFilter) Filter(ip InfoPath, _ io.ReadSeeker) bool {
+	return ip.Info.Size() <= filter.MaxSize
 }
 
-// exclude files if it has a parent directory badParent
-func NewExcludeParentFilter(badParent string) DocFilter {
-	return DocFilter{
-		"Excluded Parent Directory filter: " + badParent,
-		func(ip InfoPath, _ io.ReadSeeker) bool {
-			return !slices.Contains(strings.Split(ip.Path, string(os.PathSeparator)), badParent)
-		},
-	}
+func (filter MaxFilesizeFilter) String() string {
+	return fmt.Sprintf("Max Size Filter %d", filter.MaxSize)
 }
 
-func NewIncludeRegexFilter(pattern string) (DocFilter, error) {
+type ExcludeFilenameFilter struct {
+	Excluded []string
+}
+
+func (filter ExcludeFilenameFilter) String() string {
+	return fmt.Sprintf("Exlcuded Filename Filter: %v", filter.Excluded)
+}
+
+func (filter ExcludeFilenameFilter) Filter(ip InfoPath, _ io.ReadSeeker) bool {
+	filename := filepath.Base(ip.Path)
+	return !slices.Contains(filter.Excluded, filename)
+}
+
+type IncludeFilenameFilter struct {
+	Included []string
+}
+
+func (filter IncludeFilenameFilter) String() string {
+	return fmt.Sprintf("Included Filename Filter: %v", filter.Included)
+}
+
+func (filter IncludeFilenameFilter) Filter(ip InfoPath, _ io.ReadSeeker) bool {
+	filename := filepath.Base(ip.Path)
+	return slices.Contains(filter.Included, filename)
+}
+
+// exclude files if it has a specific parent
+type ExcludeParentFilter struct {
+	Parent string
+}
+
+func (filter ExcludeParentFilter) String() string {
+	return "Exclude Parent Directory Filter: " + filter.Parent
+}
+
+func (filter ExcludeParentFilter) Filter(ip InfoPath, _ io.ReadSeeker) bool {
+	return !slices.Contains(strings.Split(ip.Path, string(os.PathSeparator)), filter.Parent)
+}
+
+type IncludeRegexFilter struct {
+	pattern string
+	re      *regexp.Regexp
+}
+
+func NewIncludeRegexFilter(pattern string) (IncludeRegexFilter, error) {
+	filter := IncludeRegexFilter{pattern: pattern}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
-		return DocFilter{}, fmt.Errorf("Cannot compile regex: %v", err)
+		return filter, fmt.Errorf("Cannot compile regex: %v", err)
 	}
+	filter.re = re
 
-	return DocFilter{
-		"Included Regex Filter: " + pattern,
-		func(ip InfoPath, _ io.ReadSeeker) bool {
-			return re.MatchString(ip.Path)
-		},
-	}, nil
+	return filter, nil
 }
-func NewExcludeRegexFilter(pattern string) (DocFilter, error) {
+
+func (filter IncludeRegexFilter) String() string {
+	return "Included Regex Filter: " + filter.pattern
+}
+
+func (filter IncludeRegexFilter) Filter(ip InfoPath, _ io.ReadSeeker) bool {
+	return filter.re.MatchString(ip.Path)
+}
+
+type ExcludeRegexFilter struct {
+	pattern string
+	re      *regexp.Regexp
+}
+
+func NewExcludeRegexFilter(pattern string) (ExcludeRegexFilter, error) {
+	filter := ExcludeRegexFilter{pattern: pattern}
 	re, err := regexp.Compile(pattern)
 	if err != nil {
-		return DocFilter{}, fmt.Errorf("Cannot compile regex: %v", err)
+		return filter, fmt.Errorf("Cannot compile regex: %v", err)
 	}
+	filter.re = re
 
-	return DocFilter{
-		"Excluded Regex Filter: " + pattern,
-		func(ip InfoPath, _ io.ReadSeeker) bool {
-			return !re.MatchString(ip.Path)
-		},
-	}, nil
+	return filter, nil
 }
 
-var YamlHeaderFilter = DocFilter{
-	"YAML Header Filter",
-	func(_ InfoPath, rs io.ReadSeeker) bool {
-		return YamlHeaderPos(rs) > 0
-	},
+func (filter ExcludeRegexFilter) String() string {
+	return "Excluded Regex Filter: " + filter.pattern
+}
+
+func (filter ExcludeRegexFilter) Filter(ip InfoPath, _ io.ReadSeeker) bool {
+	return !filter.re.MatchString(ip.Path)
+}
+
+type YamlHeaderFilter struct{}
+
+func (filter YamlHeaderFilter) String() string {
+	return "YAML Header Filter"
+}
+
+func (filter YamlHeaderFilter) Filter(_ InfoPath, rs io.ReadSeeker) bool {
+	return YamlHeaderPos(rs) > 0
 }
 
 // Position of the end of a yaml header, negative
@@ -218,6 +274,34 @@ func YamlHeaderPos(r io.ReadSeeker) int64 {
 	}
 }
 
+// Allow files which start with magicNum
+type MagicNumberFilter struct {
+	MagicNum []byte
+}
+
+func (filter MagicNumberFilter) String() string {
+	return fmt.Sprintf("MagicNumber (hex): %x", filter.MagicNum)
+}
+
+func (filter MagicNumberFilter) Filter(_ InfoPath, rs io.ReadSeeker) bool {
+	buf := make([]byte, len(filter.MagicNum))
+	_, err := rs.Read(buf)
+	return (err == io.EOF || err == nil) && bytes.Equal(filter.MagicNum, buf)
+}
+
 func DefaultFilters() []DocFilter {
-	return []DocFilter{NewExtensionFilter(".md"), NewMaxFilesizeFilter(200 * 1024), NewExcludeParentFilter("templates"), YamlHeaderFilter}
+	return []DocFilter{
+		ExtensionFilter{".md"},
+		MaxFilesizeFilter{200 * 1024}, // 200kb
+		ExcludeParentFilter{"templates"},
+		YamlHeaderFilter{},
+	}
+}
+
+func DefaultPdfFilters() []DocFilter {
+	return []DocFilter{
+		ExtensionFilter{".pdf"},
+		MagicNumberFilter{[]byte{0x25, 0x50, 0x44, 0x46, 0x2D}},
+		MaxFilesizeFilter{100 * 1024 * 1024}, // 100 mb (quite large)
+	}
 }

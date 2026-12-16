@@ -16,7 +16,7 @@ func init() {
 
 	indexCases["single file"] = func(t *testing.T) index.Index {
 		root := t.TempDir()
-		index := index.Index{Root: root, Filters: []index.DocFilter{index.NewExtensionFilter(".md")}}
+		index := index.Index{Root: root, Filters: []index.DocFilter{index.ExtensionFilter{".md"}}}
 
 		f, err := os.Create(root + "/a_file.md")
 		if err != nil {

@@ -29,7 +29,7 @@ func (idx Index) String() string {
 	fmt.Fprintf(&b, "Filters[%d]: ", len(idx.Filters))
 
 	for i, docFilter := range idx.Filters {
-		b.WriteString(docFilter.Name)
+		b.WriteString(docFilter.String())
 		if i != len(idx.Filters) {
 			b.WriteByte(',')
 		}
