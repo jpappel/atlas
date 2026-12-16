@@ -99,7 +99,7 @@ func NewMux(db *data.Query) *http.ServeMux {
 			return
 		}
 
-		docs := make([]*index.MdDocument, 0, len(pathDocs))
+		docs := make([]*index.Document, 0, len(pathDocs))
 		var maxFileTime time.Time
 		for _, doc := range pathDocs {
 			docs = append(docs, doc)

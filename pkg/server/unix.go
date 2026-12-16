@@ -73,7 +73,7 @@ func (s *UnixServer) writeError(conn *net.UnixConn, msg string) {
 	conn.Write([]byte{END_MSG})
 }
 
-func (s *UnixServer) writeResults(conn *net.UnixConn, docs map[string]*index.MdDocument) error {
+func (s *UnixServer) writeResults(conn *net.UnixConn, docs map[string]*index.Document) error {
 	defer conn.Write([]byte{END_MSG})
 	conn.Write(fmt.Appendf([]byte{START_HEADER}, "Num Docs: %d", len(docs)))
 	conn.Write([]byte{START_BODY})

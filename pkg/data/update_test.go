@@ -17,7 +17,7 @@ func TestUpdate_Update(t *testing.T) {
 	tests := []struct {
 		name    string
 		newDb   func(t *testing.T) *sql.DB
-		doc     index.MdDocument
+		doc     index.Document
 		wantErr error
 	}{
 		{
@@ -26,7 +26,7 @@ func TestUpdate_Update(t *testing.T) {
 				t.Helper()
 				return data.NewMemDB("test")
 			},
-			index.MdDocument{
+			index.Document{
 				Path:     "/file",
 				Title:    "A file",
 				Date:     time.Unix(1, 0),
@@ -43,7 +43,7 @@ func TestUpdate_Update(t *testing.T) {
 			func(t *testing.T) *sql.DB {
 				t.Helper()
 				db := data.NewMemDB("test")
-				p := data.NewPut(db, index.MdDocument{
+				p := data.NewPut(db, index.Document{
 					Path:     "/file",
 					Title:    "A file",
 					Date:     time.Unix(1, 0),
@@ -60,7 +60,7 @@ func TestUpdate_Update(t *testing.T) {
 
 				return db
 			},
-			index.MdDocument{
+			index.Document{
 				Path:     "/file",
 				Title:    "A file with a new title",
 				Date:     time.Unix(1, 0),
@@ -103,7 +103,7 @@ func TestUpdateMany_Update(t *testing.T) {
 	tests := []struct {
 		name    string
 		newDb   func(t *testing.T) *sql.DB
-		docs    map[string]*index.MdDocument
+		docs    map[string]*index.Document
 		wantErr error
 	}{
 		{
@@ -111,7 +111,7 @@ func TestUpdateMany_Update(t *testing.T) {
 			func(t *testing.T) *sql.DB {
 				return data.NewMemDB("test")
 			},
-			map[string]*index.MdDocument{
+			map[string]*index.Document{
 				"/afile": {
 					Path:     "/afile",
 					Title:    "A file",
@@ -139,7 +139,7 @@ func TestUpdateMany_Update(t *testing.T) {
 			func(t *testing.T) *sql.DB {
 				db := data.NewMemDB("test")
 
-				docs := map[string]*index.MdDocument{
+				docs := map[string]*index.Document{
 					"/afile": {
 						Path:     "/afile",
 						Title:    "A file",
@@ -169,7 +169,7 @@ func TestUpdateMany_Update(t *testing.T) {
 
 				return db
 			},
-			map[string]*index.MdDocument{
+			map[string]*index.Document{
 				"/afile": {
 					Path:     "/afile",
 					Title:    "A file",
@@ -187,7 +187,7 @@ func TestUpdateMany_Update(t *testing.T) {
 			func(t *testing.T) *sql.DB {
 				db := data.NewMemDB("test")
 
-				docs := map[string]*index.MdDocument{
+				docs := map[string]*index.Document{
 					"/afile": {
 						Path:     "/afile",
 						Title:    "A file",
@@ -219,7 +219,7 @@ func TestUpdateMany_Update(t *testing.T) {
 
 				return db
 			},
-			map[string]*index.MdDocument{
+			map[string]*index.Document{
 				"/afile": {
 					Path:     "/afile",
 					Title:    "A file",
@@ -262,7 +262,7 @@ func TestUpdateMany_Update(t *testing.T) {
 				t.Fatal("Error while retrieving documents for comparison:", err)
 			}
 
-			if !maps.EqualFunc(docs, tt.docs, func(a, b *index.MdDocument) bool {
+			if !maps.EqualFunc(docs, tt.docs, func(a, b *index.Document) bool {
 				return a.Equal(*b)
 			}) {
 				t.Error("Got different docs than expected")

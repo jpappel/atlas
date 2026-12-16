@@ -12,19 +12,19 @@ import (
 
 type Update struct {
 	Id  int64
-	Doc index.MdDocument
+	Doc index.Document
 	db  *sql.DB
 	tx  *sql.Tx
 }
 
 type UpdateMany struct {
-	Docs     map[int64]*index.MdDocument
-	PathDocs map[string]*index.MdDocument
+	Docs     map[int64]*index.Document
+	PathDocs map[string]*index.Document
 	tx       *sql.Tx
 	Db       *sql.DB
 }
 
-func NewUpdate(ctx context.Context, db *sql.DB, doc index.MdDocument) Update {
+func NewUpdate(ctx context.Context, db *sql.DB, doc index.Document) Update {
 	return Update{Doc: doc, db: db}
 }
 
@@ -239,7 +239,7 @@ func (u *UpdateMany) documents() (bool, error) {
 	}
 	defer updates.Close()
 
-	u.Docs = make(map[int64]*index.MdDocument)
+	u.Docs = make(map[int64]*index.Document)
 	var id int64
 	var path string
 	hasUpdate := false

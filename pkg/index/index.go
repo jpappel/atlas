@@ -19,7 +19,7 @@ type InfoPath struct {
 
 type Index struct {
 	Root       string // root directory for searching
-	Documents  map[string]*MdDocument
+	Documents  map[string]*Document
 	Filters    []DocFilter
 	PdfFilters []DocFilter
 }
@@ -47,8 +47,8 @@ func (idx Index) String() string {
 	return b.String()
 }
 
-var _ yaml.NodeUnmarshaler = (*MdDocument)(nil)
-var _ yaml.BytesMarshaler = (*MdDocument)(nil)
+var _ yaml.NodeUnmarshaler = (*Document)(nil)
+var _ yaml.BytesMarshaler = (*Document)(nil)
 
 func visit(file InfoPath, visitQueue chan<- InfoPath, filterQueue chan<- InfoPath, ignoreHidden bool, wg *sync.WaitGroup) {
 	// TODO: extract error out of function
@@ -193,34 +193,34 @@ func (idx Index) Filter(paths []string, numWorkers uint) []string {
 
 // Create a comparison function for documents by field.
 // Allowed fields: path,title,date,filetime,meta
-func NewDocCmp(field string, reverse bool) (func(*MdDocument, *MdDocument) int, bool) {
+func NewDocCmp(field string, reverse bool) (func(*Document, *Document) int, bool) {
 	descMod := 1
 	if reverse {
 		descMod = -1
 	}
 	switch field {
 	case "path":
-		return func(a, b *MdDocument) int {
+		return func(a, b *Document) int {
 			return descMod * strings.Compare(a.Path, b.Path)
 		}, true
 	case "title":
-		return func(a, b *MdDocument) int {
+		return func(a, b *Document) int {
 			return descMod * strings.Compare(a.Title, b.Title)
 		}, true
 	case "date":
-		return func(a, b *MdDocument) int {
+		return func(a, b *Document) int {
 			return descMod * a.Date.Compare(b.Date)
 		}, true
 	case "filetime":
-		return func(a, b *MdDocument) int {
+		return func(a, b *Document) int {
 			return descMod * a.FileTime.Compare(b.FileTime)
 		}, true
 	case "meta":
-		return func(a, b *MdDocument) int {
+		return func(a, b *Document) int {
 			return descMod * strings.Compare(a.OtherMeta, b.OtherMeta)
 		}, true
 	case "headings":
-		return func(a, b *MdDocument) int {
+		return func(a, b *Document) int {
 			return descMod * strings.Compare(a.Headings, b.Headings)
 		}, true
 	}

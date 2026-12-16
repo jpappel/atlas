@@ -113,7 +113,7 @@ func TestFill_Get(t *testing.T) {
 	tests := []struct {
 		name    string
 		newFill func(t *testing.T) data.Fill
-		want    index.MdDocument
+		want    index.Document
 		wantErr error
 	}{
 		{
@@ -122,7 +122,7 @@ func TestFill_Get(t *testing.T) {
 				t.Helper()
 				return data.Fill{Path: "/file", Db: singleDoc(t)}
 			},
-			index.MdDocument{
+			index.Document{
 				Path:     "/file",
 				Title:    "A file",
 				Date:     time.Unix(1, 0),
@@ -157,7 +157,7 @@ func TestFillMany_Get(t *testing.T) {
 	tests := []struct {
 		name        string
 		newFillMany func(t *testing.T) data.FillMany
-		want        map[string]*index.MdDocument
+		want        map[string]*index.Document
 		wantErr     error
 	}{
 		{
@@ -166,7 +166,7 @@ func TestFillMany_Get(t *testing.T) {
 				t.Helper()
 				return data.FillMany{Db: multiDoc(t)}
 			},
-			map[string]*index.MdDocument{
+			map[string]*index.Document{
 				"/notes/anote.md": {
 					Path:     "/notes/anote.md",
 					Title:    "A note",

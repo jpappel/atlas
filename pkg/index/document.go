@@ -48,7 +48,7 @@ type DocumentBase struct {
 	Links    []string  `yaml:"-" json:"links"`
 }
 
-type MdDocument struct {
+type Document struct {
 	DocumentBase `yaml:",inline"`
 	DocType      DocType   `yaml:"-" json:"doctype"`
 	Date         time.Time `yaml:"-" json:"date"`
@@ -71,7 +71,7 @@ type PdfDateParseError struct {
 	s string
 }
 
-func (self *MdDocument) MarshalYAML() ([]byte, error) {
+func (self *Document) MarshalYAML() ([]byte, error) {
 	return yaml.Marshal(yaml.MapSlice{
 		{Key: "path", Value: self.Path},
 		{Key: "title", Value: self.Title},
@@ -86,9 +86,9 @@ func (self *MdDocument) MarshalYAML() ([]byte, error) {
 	})
 }
 
-func (self *MdDocument) UnmarshalYAML(node ast.Node) error {
+func (self *Document) UnmarshalYAML(node ast.Node) error {
 	// parse top level fields
-	type alias MdDocument
+	type alias Document
 	if err := yaml.NodeToValue(node, (*alias)(self)); err != nil {
 		return err
 	}
@@ -139,7 +139,7 @@ func (self *MdDocument) UnmarshalYAML(node ast.Node) error {
 	return nil
 }
 
-func (self *MdDocument) parseDateNode(node ast.Node) error {
+func (self *Document) parseDateNode(node ast.Node) error {
 	dateNode, ok := node.(*ast.StringNode)
 	if !ok {
 		return ErrHeaderParse
@@ -159,7 +159,7 @@ func (self *MdDocument) parseDateNode(node ast.Node) error {
 	return nil
 }
 
-func (self *MdDocument) parseAuthor(node ast.Node) error {
+func (self *Document) parseAuthor(node ast.Node) error {
 	authorsNode, ok := node.(*ast.SequenceNode)
 	if ok {
 		self.Authors = make([]string, 0, len(authorsNode.Values))
@@ -206,7 +206,7 @@ func (docBase DocumentBase) Equal(other DocumentBase) bool {
 	return true
 }
 
-func (self MdDocument) Equal(other MdDocument) bool {
+func (self Document) Equal(other Document) bool {
 	return self.DocType == other.DocType && self.DocumentBase.Equal(other.DocumentBase) && self.OtherMeta == other.OtherMeta && self.Date.Equal(other.Date) && slices.Equal(self.Images, other.Images)
 }
 
@@ -214,8 +214,8 @@ func (e *PdfDateParseError) Error() string {
 	return "Failed to pase datetime in PDF: " + e.s
 }
 
-func ParseMd(path string, opts ParseOpts) (*MdDocument, error) {
-	doc := &MdDocument{DocType: MD_DOC, Path: path, parseOpts: opts}
+func ParseMd(path string, opts ParseOpts) (*Document, error) {
+	doc := &Document{DocType: MD_DOC, Path: path, parseOpts: opts}
 
 	f, err := os.Open(path)
 	if err != nil {
@@ -284,13 +284,13 @@ func ParseMd(path string, opts ParseOpts) (*MdDocument, error) {
 }
 
 // Parse a pdf into a document
-func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.Configuration) (*MdDocument, error) {
+func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.Configuration) (*Document, error) {
 	// TODO: set configure mode
 	// 		disable internet
 	var pageRange []string
 	pageRange = nil
 
-	pdf := &MdDocument{DocType: PDF_DOC, Path: path, parseOpts: opts}
+	pdf := &Document{DocType: PDF_DOC, Path: path, parseOpts: opts}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -432,18 +432,18 @@ func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.C
 	return pdf, nil
 }
 
-func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*MdDocument, uint64) {
+func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*Document, uint64) {
 	jobs := make(chan string, numWorkers)
-	results := make(chan *MdDocument, numWorkers)
-	docs := make(map[string]*MdDocument, len(paths))
+	results := make(chan *Document, numWorkers)
+	docs := make(map[string]*Document, len(paths))
 	wg := &sync.WaitGroup{}
 
 	errCnt := &atomic.Uint64{}
 	wg.Add(int(numWorkers))
 	for range numWorkers {
-		go func(jobs <-chan string, results chan<- *MdDocument, wg *sync.WaitGroup) {
+		go func(jobs <-chan string, results chan<- *Document, wg *sync.WaitGroup) {
 			for path := range jobs {
-				var doc *MdDocument
+				var doc *Document
 				var err error
 				// NOTE: I assumed that the paths are in an optimal enough order
 				//       so that checking the file extension is less expensive than
@@ -478,7 +478,7 @@ func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*MdD
 		close(jobs)
 	}(jobs, paths)
 
-	go func(results chan *MdDocument, wg *sync.WaitGroup) {
+	go func(results chan *Document, wg *sync.WaitGroup) {
 		wg.Wait()
 		close(results)
 	}(results, wg)

@@ -509,7 +509,7 @@ func (q Query) Update(ctx context.Context, idx index.Index) error {
 	return u.Update(ctx)
 }
 
-func (q Query) GetDocument(ctx context.Context, path string) (*index.MdDocument, error) {
+func (q Query) GetDocument(ctx context.Context, path string) (*index.Document, error) {
 	f := Fill{Path: path, Db: q.db}
 	return f.Get(ctx)
 }
@@ -573,10 +573,10 @@ func (q Query) PeriodicOptimize(ctx context.Context, d time.Duration) {
 	}
 }
 
-func (q Query) Execute(ctx context.Context, artifact query.CompilationArtifact) (map[string]*index.MdDocument, error) {
+func (q Query) Execute(ctx context.Context, artifact query.CompilationArtifact) (map[string]*index.Document, error) {
 	f := FillMany{
 		Db:   q.db,
-		docs: make(map[string]*index.MdDocument),
+		docs: make(map[string]*index.Document),
 		ids:  make(map[string]int),
 	}
 

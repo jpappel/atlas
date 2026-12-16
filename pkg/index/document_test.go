@@ -52,7 +52,7 @@ func TestParseMd(t *testing.T) {
 		name      string
 		pathMaker func(t *testing.T) string
 		parseOpts index.ParseOpts
-		want      *index.MdDocument
+		want      *index.Document
 		wantErr   error
 	}{
 		{
@@ -65,7 +65,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{},
-			&index.MdDocument{Title: "A title"},
+			&index.Document{Title: "A title"},
 			nil,
 		},
 		{
@@ -84,7 +84,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{},
-			&index.MdDocument{Tags: []string{"a", "b", "c"}},
+			&index.Document{Tags: []string{"a", "b", "c"}},
 			nil,
 		},
 		{
@@ -98,7 +98,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{},
-			&index.MdDocument{Date: time.Date(2025, time.May, 1, 0, 0, 0, 0, time.UTC)},
+			&index.Document{Date: time.Date(2025, time.May, 1, 0, 0, 0, 0, time.UTC)},
 			nil,
 		},
 		{
@@ -112,7 +112,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{},
-			&index.MdDocument{Authors: []string{"Rob Pike"}},
+			&index.Document{Authors: []string{"Rob Pike"}},
 			nil,
 		},
 		{
@@ -126,7 +126,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{},
-			&index.MdDocument{Authors: []string{"Robert Griesemer", "Rob Pike", "Ken Thompson"}},
+			&index.Document{Authors: []string{"Robert Griesemer", "Rob Pike", "Ken Thompson"}},
 			nil,
 		},
 		{
@@ -142,7 +142,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{ParseMeta: true},
-			&index.MdDocument{OtherMeta: "unknownKey: value\n"},
+			&index.Document{OtherMeta: "unknownKey: value\n"},
 			nil,
 		},
 		{
@@ -165,7 +165,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{ParseLinks: true},
-			&index.MdDocument{
+			&index.Document{
 				Title: "Link test",
 				Links: []string{"https://jpappel.xyz", "destination"},
 			},
@@ -186,7 +186,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{ParseHeadings: true},
-			&index.MdDocument{
+			&index.Document{
 				Title:    "Heading test",
 				Headings: "# A Heading\n##Another Heading\n### [Linked Heading]\n",
 			},
@@ -208,7 +208,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{ParseLinks: true, ParseHeadings: true},
-			&index.MdDocument{
+			&index.Document{
 				Title:    "Linked Heading Test",
 				Headings: "#[Top Level Heading]\n## [Second Level heading]\n",
 				Links:    []string{"and its link", "sometext"},
@@ -228,7 +228,7 @@ func TestParseMd(t *testing.T) {
 				return path
 			},
 			index.ParseOpts{},
-			&index.MdDocument{},
+			&index.Document{},
 			index.ErrHeaderParse,
 		},
 		// {}, // TODO: image parsing test
@@ -265,7 +265,7 @@ func TestParsePdf(t *testing.T) {
 		name      string
 		pathMaker func(t *testing.T) (string, error)
 		opts      index.ParseOpts
-		want      *index.MdDocument
+		want      *index.Document
 		wantErr   error
 	}{
 		{
@@ -277,7 +277,7 @@ func TestParsePdf(t *testing.T) {
 				return newTestPdfWithProps(t, "testdata/simpletext.json", properties)
 			},
 			index.ParseOpts{},
-			&index.MdDocument{DocType: PDF_DOC, Title: "a nice title"},
+			&index.Document{DocType: PDF_DOC, Title: "a nice title"},
 			nil,
 		},
 		{
@@ -290,7 +290,7 @@ func TestParsePdf(t *testing.T) {
 				return newTestPdfWithProps(t, "testdata/simpletext.json", properties)
 			},
 			index.ParseOpts{},
-			&index.MdDocument{DocType: PDF_DOC, Title: "Abstract Algebra", Authors: []string{"David S. Dummit", "Richard M. Foote"}},
+			&index.Document{DocType: PDF_DOC, Title: "Abstract Algebra", Authors: []string{"David S. Dummit", "Richard M. Foote"}},
 			nil,
 		},
 		// TODO: test creation date/filetime
@@ -313,7 +313,7 @@ func TestParsePdf(t *testing.T) {
 				return path, nil
 			},
 			index.ParseOpts{},
-			&index.MdDocument{DocType: PDF_DOC, Tags: []string{"redfish", "bluefish"}},
+			&index.Document{DocType: PDF_DOC, Tags: []string{"redfish", "bluefish"}},
 			nil,
 		},
 		{
@@ -348,7 +348,7 @@ func TestParsePdf(t *testing.T) {
 				return path, nil
 			},
 			index.ParseOpts{ParseHeadings: true},
-			&index.MdDocument{DocType: PDF_DOC, Headings: "# Top Level 1 UwU\n## UwU A\n### Deepest UwU\n## UwU B\n# Top Level 2 OwO\n# Top Level 3 MwM"},
+			&index.Document{DocType: PDF_DOC, Headings: "# Top Level 1 UwU\n## UwU A\n### Deepest UwU\n## UwU B\n# Top Level 2 OwO\n# Top Level 3 MwM"},
 			nil,
 		},
 		{
@@ -374,7 +374,7 @@ func TestParsePdf(t *testing.T) {
 				return path, nil
 			},
 			index.ParseOpts{ParseLinks: true},
-			&index.MdDocument{DocType: PDF_DOC, Links: []string{
+			&index.Document{DocType: PDF_DOC, Links: []string{
 				"https://fsf.org", "https://neovim.io", "mailto:mail@test.com",
 			}},
 			nil,
