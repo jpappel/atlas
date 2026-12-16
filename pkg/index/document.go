@@ -1,0 +1,351 @@
+package index
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"context"
+	"os"
+
+	"github.com/goccy/go-yaml"
+	"github.com/goccy/go-yaml/ast"
+	"github.com/jpappel/atlas/pkg/util"
+
+	pdfcpu_api "github.com/pdfcpu/pdfcpu/pkg/api"
+	pdfcpu "github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
+	types "github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+)
+
+type DocType int
+
+const (
+	MD_DOC = iota
+	PDF_DOC
+)
+
+type DocumentBase struct {
+	Path     string    `yaml:"-" json:"path"`
+	Title    string    `yaml:"title" json:"title"`
+	FileTime time.Time `yaml:"-" json:"filetime"`
+	Headings string    `yaml:"-" json:"headings"`
+	Authors  []string  `yaml:"-" json:"authors"`
+	Tags     []string  `yaml:"tags,omitempty" json:"tags"`
+	Links    []string  `yaml:"-" json:"links"`
+}
+
+type MdDocument struct {
+	DocumentBase `yaml:",inline"`
+	DocType      DocType   `yaml:"-" json:"doctype"`
+	Date         time.Time `yaml:"-" json:"date"`
+	Images       []string  `yaml:"-" json:"images"`
+	OtherMeta    string    `yaml:"-" json:"meta"`
+	parseOpts    ParseOpts
+}
+
+type ParseOpts struct {
+	ParseMeta       bool
+	ParseHeadings   bool // TODO: rename to outline to better describe pdf and md structure
+	ParseLinks      bool
+	ParseImages     bool // TODO: implement
+	IgnoreDateError bool
+	IgnoreMetaError bool
+	IgnoreHidden    bool
+}
+
+type PdfDateParseError struct {
+	s string
+}
+
+func (self *MdDocument) MarshalYAML() ([]byte, error) {
+	return yaml.Marshal(yaml.MapSlice{
+		{Key: "path", Value: self.Path},
+		{Key: "title", Value: self.Title},
+		{Key: "date", Value: self.Date},
+		{Key: "filetime", Value: self.FileTime},
+		{Key: "authors", Value: self.Authors},
+		{Key: "tags", Value: self.Tags},
+		{Key: "links", Value: self.Links},
+		{Key: "headings", Value: self.Headings},
+		{Key: "meta", Value: self.OtherMeta},
+	})
+}
+
+func (self *MdDocument) UnmarshalYAML(node ast.Node) error {
+	// parse top level fields
+	type alias MdDocument
+	if err := yaml.NodeToValue(node, (*alias)(self)); err != nil {
+		return err
+	}
+
+	mapnode, ok := node.(*ast.MappingNode)
+	if !ok {
+		return ErrHeaderParse
+	}
+
+	ignored_keyPaths := map[string]bool{
+		"$.title": true,
+		"$.tags":  true,
+	}
+
+	buf := strings.Builder{}
+	for _, kv := range mapnode.Values {
+		k, v := kv.Key, kv.Value
+		keyPath := k.GetPath()
+
+		if ignored_keyPaths[keyPath] {
+			continue
+		}
+
+		if keyPath == "$.date" {
+			if err := self.parseDateNode(v); err != nil && !self.parseOpts.IgnoreDateError {
+				return err
+			}
+		} else if keyPath == "$.author" {
+			if err := self.parseAuthor(v); err != nil {
+				return err
+			}
+		} else if self.parseOpts.ParseMeta {
+			field, err := kv.MarshalYAML()
+			if err != nil {
+				if self.parseOpts.IgnoreMetaError {
+					continue
+				} else {
+					return err
+				}
+			}
+			buf.Write(field)
+			buf.WriteByte('\n')
+		}
+	}
+
+	self.OtherMeta = buf.String()
+
+	return nil
+}
+
+func (self *MdDocument) parseDateNode(node ast.Node) error {
+	dateNode, ok := node.(*ast.StringNode)
+	if !ok {
+		return ErrHeaderParse
+	}
+	dateStr := dateNode.Value
+
+	if dateStr == "" {
+		return nil
+	}
+
+	if date, err := util.ParseDateTime(dateStr); err != nil {
+		return fmt.Errorf("Unable to parse date: %s", dateNode.Value)
+	} else {
+		self.Date = date
+	}
+
+	return nil
+}
+
+func (self *MdDocument) parseAuthor(node ast.Node) error {
+	authorsNode, ok := node.(*ast.SequenceNode)
+	if ok {
+		self.Authors = make([]string, 0, len(authorsNode.Values))
+		for _, authorNode := range authorsNode.Values {
+			authorStrNode, ok := authorNode.(*ast.StringNode)
+			if !ok {
+				return ErrHeaderParse
+			}
+			self.Authors = append(self.Authors, authorStrNode.Value)
+		}
+	} else {
+		authorNode, ok := node.(*ast.StringNode)
+		if ok {
+			self.Authors = []string{authorNode.Value}
+		} else {
+			return ErrHeaderParse
+		}
+	}
+
+	return nil
+}
+
+func (docBase DocumentBase) Equal(other DocumentBase) bool {
+	if len(docBase.Authors) != len(other.Authors) || len(docBase.Tags) != len(other.Tags) || len(docBase.Links) != len(other.Links) || docBase.Path != other.Path || docBase.Title != other.Title || docBase.Headings != other.Headings {
+		return false
+	}
+
+	// assumes ordering of authors is meaningful
+	if !slices.Equal(docBase.Authors, other.Authors) {
+		return false
+	}
+	slices.Sort(docBase.Tags)
+	slices.Sort(other.Tags)
+	if !slices.Equal(docBase.Tags, other.Tags) {
+		return false
+	}
+
+	slices.Sort(docBase.Links)
+	slices.Sort(other.Links)
+	if !slices.Equal(docBase.Links, other.Links) {
+		return false
+	}
+
+	return true
+}
+
+func (self MdDocument) Equal(other MdDocument) bool {
+	return self.DocType == other.DocType && self.DocumentBase.Equal(other.DocumentBase) && self.OtherMeta == other.OtherMeta && self.Date.Equal(other.Date) && slices.Equal(self.Images, other.Images)
+}
+
+func (e *PdfDateParseError) Error() string {
+	return "Failed to pase datetime in PDF: " + e.s
+}
+
+// Parse a pdf into a document
+func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.Configuration) (*MdDocument, error) {
+	// TODO: set configure mode
+	// 		disable internet
+	var pageRange []string
+	pageRange = nil
+
+	pdf := &MdDocument{Path: path, parseOpts: opts}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	info, err := pdfcpu_api.PDFInfo(ctx, f, "FILENAME", pageRange, false, pdfConf)
+	if err != nil {
+		return nil, err
+	}
+
+	pdf.Title = info.Title
+
+	if info.CreationDate != "" {
+		var ok bool
+		pdf.FileTime, ok = types.DateTime(info.CreationDate, false)
+		if !ok && !opts.IgnoreDateError {
+			return nil, &PdfDateParseError{info.CreationDate}
+		}
+	} else if info.ModificationDate != "" {
+		var ok bool
+		pdf.FileTime, ok = types.DateTime(info.ModificationDate, false)
+		if !ok && !opts.IgnoreDateError {
+			return nil, &PdfDateParseError{info.ModificationDate}
+		}
+	} else {
+		if finfo, err := f.Stat(); err != nil {
+			return nil, err
+		} else {
+			pdf.FileTime = finfo.ModTime()
+		}
+	}
+
+	if strings.TrimSpace(info.Author) == "" {
+		pdf.Authors = nil
+	} else {
+		// TODO: check if this is the standard for delimiting multiple authors
+		authors := strings.Split(info.Author, ";")
+		trimmedAuthors := make([]string, len(authors))
+		for i, author := range authors {
+			trimmedAuthors[i] = strings.TrimSpace(author)
+		}
+		pdf.Authors = trimmedAuthors
+	}
+	pdf.Tags = info.Keywords
+
+	// TODO: consider placing page numbers in field
+	if opts.ParseHeadings {
+		toplevel, err := pdfcpu_api.Bookmarks(ctx, f, pdfConf)
+		if err != nil {
+			return nil, err
+		}
+
+		depth := 1
+		b := strings.Builder{}
+		stack := make([]pdfcpu.Bookmark, 0, 8)
+		// reverse iteration is needed to preserve heading ordering
+		for i, root_bm := range toplevel {
+			b.WriteString("# ")
+			b.WriteString(root_bm.Title)
+
+			if len(root_bm.Kids) != 0 {
+				b.WriteByte('\n')
+				depth += 1
+				for _, kid := range slices.Backward(root_bm.Kids) {
+					stack = append(stack, kid)
+				}
+			} else {
+				if i != len(toplevel)-1 {
+					b.WriteByte('\n')
+				}
+				continue
+			}
+
+			for len(stack) != 0 {
+				bm := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+
+				for range depth {
+					b.WriteByte('#')
+				}
+				b.WriteByte(' ')
+				b.WriteString(bm.Title)
+				b.WriteByte('\n')
+
+				if len(bm.Kids) != 0 {
+					depth += 1
+					for _, kid := range slices.Backward(bm.Kids) {
+						stack = append(stack, kid)
+					}
+				} else {
+					depth -= 1
+				}
+			}
+		}
+
+		pdf.Headings = b.String()
+	}
+
+	// TODO: get links
+	if opts.ParseLinks {
+		docAnnots, err := pdfcpu_api.Annotations(ctx, f, pageRange, pdfConf)
+		if err != nil {
+			return nil, err
+		}
+		// TODO: come up with sane names for this evil api
+		for _, pageAnnots := range docAnnots {
+			for annotType, annot := range pageAnnots {
+				if annotType == model.AnnLink {
+					for _, a := range annot.Map {
+						linkAnnot, ok := a.(model.LinkAnnotation)
+						if !ok {
+							f.Close()
+							panic("annotation is not a link annotation! It really is a:" +
+								model.AnnotTypeStrings[a.Type()])
+						}
+						if len(linkAnnot.URI) > 0 {
+							pdf.Links = append(pdf.Links, linkAnnot.URI)
+						} else if linkAnnot.Dest != nil {
+							pdf.Links = append(pdf.Links, fmt.Sprintf("Page %d %s", linkAnnot.Dest.PageNr, linkAnnot.Dest))
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if opts.ParseImages {
+		images, err := pdfcpu_api.ListImages(ctx, f, pageRange, pdfConf)
+		if err != nil {
+			return nil, err
+		}
+		// NOTE: for some *interesting* reason pdfcpu prepends a string of how many
+		//       images were found in the pdf to the slice, a data structure which
+		//       already tracks its length...
+		pdf.Images = images[1:]
+	}
+
+	return pdf, nil
+}

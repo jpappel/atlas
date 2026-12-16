@@ -14,18 +14,18 @@ type Fill struct {
 	Path string
 	Db   *sql.DB
 	id   int
-	doc  *index.Document
+	doc  *index.MdDocument
 }
 
 // Use to build documents from a database connection
 type FillMany struct {
-	docs map[string]*index.Document
+	docs map[string]*index.MdDocument
 	ids  map[string]int
 	Db   *sql.DB
 }
 
-func (f Fill) Get(ctx context.Context) (*index.Document, error) {
-	f.doc = &index.Document{Path: f.Path}
+func (f Fill) Get(ctx context.Context) (*index.MdDocument, error) {
+	f.doc = &index.MdDocument{Path: f.Path}
 	if err := f.document(ctx); err != nil {
 		return nil, err
 	}
@@ -42,8 +42,8 @@ func (f Fill) Get(ctx context.Context) (*index.Document, error) {
 	return f.doc, nil
 }
 
-func (f *FillMany) Get(ctx context.Context) (map[string]*index.Document, error) {
-	f.docs = make(map[string]*index.Document)
+func (f *FillMany) Get(ctx context.Context) (map[string]*index.MdDocument, error) {
+	f.docs = make(map[string]*index.MdDocument)
 	f.ids = make(map[string]int)
 
 	if err := f.documents(ctx, nil); err != nil {
@@ -139,7 +139,7 @@ func (f *FillMany) documents(ctx context.Context, rows *sql.Rows) error {
 			return err
 		}
 
-		doc := &index.Document{
+		doc := &index.MdDocument{
 			Path: docPath,
 		}
 

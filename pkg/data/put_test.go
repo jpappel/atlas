@@ -14,7 +14,7 @@ func TestPut_Insert(t *testing.T) {
 	tests := []struct {
 		name    string
 		newDb   func(t *testing.T) *sql.DB
-		doc     index.Document
+		doc     index.MdDocument
 		wantErr error
 	}{
 		{
@@ -23,7 +23,7 @@ func TestPut_Insert(t *testing.T) {
 				t.Helper()
 				return data.NewMemDB("test")
 			},
-			index.Document{
+			index.MdDocument{
 				Path:     "/file",
 				Title:    "A file",
 				Date:     time.Unix(1, 0),
@@ -67,7 +67,7 @@ func TestPutMany_Insert(t *testing.T) {
 	tests := []struct {
 		name      string
 		newDb     func(t *testing.T) *sql.DB
-		documents map[string]*index.Document
+		documents map[string]*index.MdDocument
 		wantErr   error
 	}{
 		{
@@ -76,7 +76,7 @@ func TestPutMany_Insert(t *testing.T) {
 				t.Helper()
 				return data.NewMemDB("test")
 			},
-			documents: map[string]*index.Document{
+			documents: map[string]*index.MdDocument{
 				"/file": {
 					Path:     "/file",
 					Title:    "A file",

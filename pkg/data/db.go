@@ -118,11 +118,13 @@ func createSchema(db *sql.DB, version string) error {
 	_, err = tx.Exec(`
 	CREATE TABLE IF NOT EXISTS Documents(
 		id INTEGER PRIMARY KEY,
+		docType TEXT,
 		path TEXT UNIQUE NOT NULL,
 		headings TEXT,
 		title TEXT,
 		date INT,
 		fileTime INT,
+		pageCount INT,
 		meta BLOB
 	)`)
 	if err != nil {
@@ -506,7 +508,7 @@ func (q Query) Update(ctx context.Context, idx index.Index) error {
 	return u.Update(ctx)
 }
 
-func (q Query) GetDocument(ctx context.Context, path string) (*index.Document, error) {
+func (q Query) GetDocument(ctx context.Context, path string) (*index.MdDocument, error) {
 	f := Fill{Path: path, Db: q.db}
 	return f.Get(ctx)
 }
@@ -570,10 +572,10 @@ func (q Query) PeriodicOptimize(ctx context.Context, d time.Duration) {
 	}
 }
 
-func (q Query) Execute(ctx context.Context, artifact query.CompilationArtifact) (map[string]*index.Document, error) {
+func (q Query) Execute(ctx context.Context, artifact query.CompilationArtifact) (map[string]*index.MdDocument, error) {
 	f := FillMany{
 		Db:   q.db,
-		docs: make(map[string]*index.Document),
+		docs: make(map[string]*index.MdDocument),
 		ids:  make(map[string]int),
 	}
 

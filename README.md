@@ -1,6 +1,6 @@
 # Atlas
 
-A tool for querying markdown files with YAML metadata.
+A tool for querying markdown files with YAML metadata or pdfs
 
 ## Build
 

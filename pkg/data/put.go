@@ -11,24 +11,24 @@ import (
 
 type Put struct {
 	Id  int64
-	Doc index.Document
+	Doc index.MdDocument
 	tx  *sql.Tx
 	db  *sql.DB
 }
 
 type PutMany struct {
-	Docs     map[int64]*index.Document
-	pathDocs map[string]*index.Document
+	Docs     map[int64]*index.MdDocument
+	pathDocs map[string]*index.MdDocument
 	db       *sql.DB
 	ctx      context.Context
 }
 
-func NewPut(db *sql.DB, doc index.Document) Put {
+func NewPut(db *sql.DB, doc index.MdDocument) Put {
 	return Put{Doc: doc, db: db}
 }
 
-func NewPutMany(ctx context.Context, db *sql.DB, documents map[string]*index.Document) (PutMany, error) {
-	docs := make(map[int64]*index.Document, len(documents))
+func NewPutMany(ctx context.Context, db *sql.DB, documents map[string]*index.MdDocument) (PutMany, error) {
+	docs := make(map[int64]*index.MdDocument, len(documents))
 	p := PutMany{
 		Docs:     docs,
 		pathDocs: documents,

@@ -29,10 +29,10 @@ const (
 )
 
 type Outputer interface {
-	OutputOne(doc *index.Document) (string, error)
-	OutputOneTo(w io.Writer, doc *index.Document) (int, error)
-	Output(docs []*index.Document) (string, error)
-	OutputTo(w io.Writer, docs []*index.Document) (int, error)
+	OutputOne(doc *index.MdDocument) (string, error)
+	OutputOneTo(w io.Writer, doc *index.MdDocument) (int, error)
+	Output(docs []*index.MdDocument) (string, error)
+	OutputTo(w io.Writer, docs []*index.MdDocument) (int, error)
 }
 
 type DefaultOutput struct{}
@@ -54,18 +54,18 @@ var _ Outputer = &YamlOutput{}
 
 // Returns "<path> <title> <date> authors:<authors...> tags:<tags>"
 // and a nil error
-func (o DefaultOutput) OutputOne(doc *index.Document) (string, error) {
+func (o DefaultOutput) OutputOne(doc *index.MdDocument) (string, error) {
 	b := strings.Builder{}
 	o.WriteDoc(&b, doc)
 
 	return b.String(), nil
 }
 
-func (o DefaultOutput) OutputOneTo(w io.Writer, doc *index.Document) (int, error) {
+func (o DefaultOutput) OutputOneTo(w io.Writer, doc *index.MdDocument) (int, error) {
 	return o.WriteDoc(w, doc)
 }
 
-func (o DefaultOutput) Output(docs []*index.Document) (string, error) {
+func (o DefaultOutput) Output(docs []*index.MdDocument) (string, error) {
 	b := strings.Builder{}
 
 	for i, doc := range docs {
@@ -78,7 +78,7 @@ func (o DefaultOutput) Output(docs []*index.Document) (string, error) {
 	return b.String(), nil
 }
 
-func (o DefaultOutput) OutputTo(w io.Writer, docs []*index.Document) (int, error) {
+func (o DefaultOutput) OutputTo(w io.Writer, docs []*index.MdDocument) (int, error) {
 	n := 0
 	for _, doc := range docs {
 		nn, err := o.WriteDoc(w, doc)
@@ -92,7 +92,7 @@ func (o DefaultOutput) OutputTo(w io.Writer, docs []*index.Document) (int, error
 	return n, nil
 }
 
-func (o DefaultOutput) WriteDoc(w io.Writer, doc *index.Document) (int, error) {
+func (o DefaultOutput) WriteDoc(w io.Writer, doc *index.MdDocument) (int, error) {
 	var n int
 	s := [][]byte{
 		[]byte(doc.Path),
@@ -119,7 +119,7 @@ func (o DefaultOutput) WriteDoc(w io.Writer, doc *index.Document) (int, error) {
 	return n, nil
 }
 
-func (o JsonOutput) OutputOne(doc *index.Document) (string, error) {
+func (o JsonOutput) OutputOne(doc *index.MdDocument) (string, error) {
 	b, err := json.Marshal(doc)
 	if err != nil {
 		return "", err
@@ -127,7 +127,7 @@ func (o JsonOutput) OutputOne(doc *index.Document) (string, error) {
 	return string(b), nil
 }
 
-func (o JsonOutput) OutputOneTo(w io.Writer, doc *index.Document) (int, error) {
+func (o JsonOutput) OutputOneTo(w io.Writer, doc *index.MdDocument) (int, error) {
 	b, err := json.Marshal(doc)
 	if err != nil {
 		return 0, err
@@ -136,7 +136,7 @@ func (o JsonOutput) OutputOneTo(w io.Writer, doc *index.Document) (int, error) {
 	return w.Write(b)
 }
 
-func (o JsonOutput) Output(docs []*index.Document) (string, error) {
+func (o JsonOutput) Output(docs []*index.MdDocument) (string, error) {
 	b, err := json.Marshal(docs)
 	if err != nil {
 		return "", err
@@ -144,7 +144,7 @@ func (o JsonOutput) Output(docs []*index.Document) (string, error) {
 	return string(b), nil
 }
 
-func (o JsonOutput) OutputTo(w io.Writer, docs []*index.Document) (int, error) {
+func (o JsonOutput) OutputTo(w io.Writer, docs []*index.MdDocument) (int, error) {
 	b, err := json.Marshal(docs)
 	if err != nil {
 		return 0, err
@@ -152,7 +152,7 @@ func (o JsonOutput) OutputTo(w io.Writer, docs []*index.Document) (int, error) {
 	return w.Write(b)
 }
 
-func (o YamlOutput) OutputOne(doc *index.Document) (string, error) {
+func (o YamlOutput) OutputOne(doc *index.MdDocument) (string, error) {
 	b, err := doc.MarshalYAML()
 	if err != nil {
 		return "", err
@@ -161,7 +161,7 @@ func (o YamlOutput) OutputOne(doc *index.Document) (string, error) {
 	return string(b), nil
 }
 
-func (o YamlOutput) OutputOneTo(w io.Writer, doc *index.Document) (int, error) {
+func (o YamlOutput) OutputOneTo(w io.Writer, doc *index.MdDocument) (int, error) {
 	b, err := doc.MarshalYAML()
 	if err != nil {
 		return 0, err
@@ -169,7 +169,7 @@ func (o YamlOutput) OutputOneTo(w io.Writer, doc *index.Document) (int, error) {
 	return w.Write(b)
 }
 
-func (o YamlOutput) Output(docs []*index.Document) (string, error) {
+func (o YamlOutput) Output(docs []*index.MdDocument) (string, error) {
 	b, err := yaml.Marshal(docs)
 	if err != nil {
 		return "", err
@@ -177,7 +177,7 @@ func (o YamlOutput) Output(docs []*index.Document) (string, error) {
 	return string(b), nil
 }
 
-func (o YamlOutput) OutputTo(w io.Writer, docs []*index.Document) (int, error) {
+func (o YamlOutput) OutputTo(w io.Writer, docs []*index.MdDocument) (int, error) {
 	b, err := yaml.Marshal(docs)
 	if err != nil {
 		return 0, err
@@ -260,7 +260,7 @@ func NewCustomOutput(
 	}, nil
 }
 
-func (o CustomOutput) OutputOne(doc *index.Document) (string, error) {
+func (o CustomOutput) OutputOne(doc *index.MdDocument) (string, error) {
 	b := strings.Builder{}
 
 	if _, err := o.writeDoc(&b, doc); err != nil {
@@ -270,11 +270,11 @@ func (o CustomOutput) OutputOne(doc *index.Document) (string, error) {
 	return b.String(), nil
 }
 
-func (o CustomOutput) OutputOneTo(w io.Writer, doc *index.Document) (int, error) {
+func (o CustomOutput) OutputOneTo(w io.Writer, doc *index.MdDocument) (int, error) {
 	return o.writeDoc(w, doc)
 }
 
-func (o CustomOutput) Output(docs []*index.Document) (string, error) {
+func (o CustomOutput) Output(docs []*index.MdDocument) (string, error) {
 	b := strings.Builder{}
 
 	for i, doc := range docs {
@@ -289,7 +289,7 @@ func (o CustomOutput) Output(docs []*index.Document) (string, error) {
 	return b.String(), nil
 }
 
-func (o CustomOutput) OutputTo(w io.Writer, docs []*index.Document) (int, error) {
+func (o CustomOutput) OutputTo(w io.Writer, docs []*index.MdDocument) (int, error) {
 	n := 0
 
 	for _, doc := range docs {
@@ -303,7 +303,7 @@ func (o CustomOutput) OutputTo(w io.Writer, docs []*index.Document) (int, error)
 	return n, nil
 }
 
-func (o CustomOutput) writeDoc(w io.Writer, doc *index.Document) (int, error) {
+func (o CustomOutput) writeDoc(w io.Writer, doc *index.MdDocument) (int, error) {
 	curStrTok := 0
 	var b bytes.Buffer
 	for _, token := range o.tokens {

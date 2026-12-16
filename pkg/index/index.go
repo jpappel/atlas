@@ -9,45 +9,15 @@ import (
 	"os"
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/goccy/go-yaml"
-	"github.com/goccy/go-yaml/ast"
-	"github.com/jpappel/atlas/pkg/util"
 )
 
 var ErrHeaderParse error = errors.New("Unable to parse YAML header")
 var DocParseRegex *regexp.Regexp
-
-type DocumentBase struct {
-	Path     string    `yaml:"-" json:"path"`
-	Title    string    `yaml:"title" json:"title"`
-	FileTime time.Time `yaml:"-" json:"filetime"`
-	Headings string    `yaml:"-" json:"headings"`
-	Authors  []string  `yaml:"-" json:"authors"`
-	Tags     []string  `yaml:"tags,omitempty" json:"tags"`
-	Links    []string  `yaml:"-" json:"links"`
-}
-
-type Document struct {
-	DocumentBase `yaml:",inline"`
-	Date         time.Time `yaml:"-" json:"date"`
-	OtherMeta    string    `yaml:"-" json:"meta"`
-	parseOpts    ParseOpts
-}
-
-type ParseOpts struct {
-	ParseMeta       bool
-	ParseHeadings   bool // TODO: rename to outline to better describe pdf and md structure
-	ParseLinks      bool
-	IgnoreDateError bool
-	IgnoreMetaError bool
-	IgnoreHidden    bool
-}
 
 type InfoPath struct {
 	Path string
@@ -56,7 +26,7 @@ type InfoPath struct {
 
 type Index struct {
 	Root      string // root directory for searching
-	Documents map[string]*Document
+	Documents map[string]*MdDocument
 	Filters   []DocFilter
 }
 
@@ -75,146 +45,8 @@ func (idx Index) String() string {
 	return b.String()
 }
 
-var _ yaml.NodeUnmarshaler = (*Document)(nil)
-var _ yaml.BytesMarshaler = (*Document)(nil)
-
-func (doc *Document) MarshalYAML() ([]byte, error) {
-	return yaml.Marshal(yaml.MapSlice{
-		{Key: "path", Value: doc.Path},
-		{Key: "title", Value: doc.Title},
-		{Key: "date", Value: doc.Date},
-		{Key: "filetime", Value: doc.FileTime},
-		{Key: "authors", Value: doc.Authors},
-		{Key: "tags", Value: doc.Tags},
-		{Key: "links", Value: doc.Links},
-		{Key: "headings", Value: doc.Headings},
-		{Key: "meta", Value: doc.OtherMeta},
-	})
-}
-
-func (doc *Document) UnmarshalYAML(node ast.Node) error {
-	// parse top level fields
-	type alias Document
-	if err := yaml.NodeToValue(node, (*alias)(doc)); err != nil {
-		return err
-	}
-
-	mapnode, ok := node.(*ast.MappingNode)
-	if !ok {
-		return ErrHeaderParse
-	}
-
-	ignored_keyPaths := map[string]bool{
-		"$.title": true,
-		"$.tags":  true,
-	}
-
-	buf := strings.Builder{}
-	for _, kv := range mapnode.Values {
-		k, v := kv.Key, kv.Value
-		keyPath := k.GetPath()
-
-		if ignored_keyPaths[keyPath] {
-			continue
-		}
-
-		if keyPath == "$.date" {
-			if err := doc.parseDateNode(v); err != nil && !doc.parseOpts.IgnoreDateError {
-				return err
-			}
-		} else if keyPath == "$.author" {
-			if err := doc.parseAuthor(v); err != nil {
-				return err
-			}
-		} else if doc.parseOpts.ParseMeta {
-			field, err := kv.MarshalYAML()
-			if err != nil {
-				if doc.parseOpts.IgnoreMetaError {
-					continue
-				} else {
-					return err
-				}
-			}
-			buf.Write(field)
-			buf.WriteByte('\n')
-		}
-	}
-
-	doc.OtherMeta = buf.String()
-
-	return nil
-}
-
-func (doc *Document) parseDateNode(node ast.Node) error {
-	dateNode, ok := node.(*ast.StringNode)
-	if !ok {
-		return ErrHeaderParse
-	}
-	dateStr := dateNode.Value
-
-	if dateStr == "" {
-		return nil
-	}
-
-	if date, err := util.ParseDateTime(dateStr); err != nil {
-		return fmt.Errorf("Unable to parse date: %s", dateNode.Value)
-	} else {
-		doc.Date = date
-	}
-
-	return nil
-}
-
-func (doc *Document) parseAuthor(node ast.Node) error {
-	authorsNode, ok := node.(*ast.SequenceNode)
-	if ok {
-		doc.Authors = make([]string, 0, len(authorsNode.Values))
-		for _, authorNode := range authorsNode.Values {
-			authorStrNode, ok := authorNode.(*ast.StringNode)
-			if !ok {
-				return ErrHeaderParse
-			}
-			doc.Authors = append(doc.Authors, authorStrNode.Value)
-		}
-	} else {
-		authorNode, ok := node.(*ast.StringNode)
-		if ok {
-			doc.Authors = []string{authorNode.Value}
-		} else {
-			return ErrHeaderParse
-		}
-	}
-
-	return nil
-}
-
-func (docBase DocumentBase) Equal(other DocumentBase) bool {
-	if len(docBase.Authors) != len(other.Authors) || len(docBase.Tags) != len(other.Tags) || len(docBase.Links) != len(other.Links) || docBase.Path != other.Path || docBase.Title != other.Title || docBase.Headings != other.Headings {
-		return false
-	}
-
-	// assumes ordering of authors is meaningful
-	if !slices.Equal(docBase.Authors, other.Authors) {
-		return false
-	}
-	slices.Sort(docBase.Tags)
-	slices.Sort(other.Tags)
-	if !slices.Equal(docBase.Tags, other.Tags) {
-		return false
-	}
-
-	slices.Sort(docBase.Links)
-	slices.Sort(other.Links)
-	if !slices.Equal(docBase.Links, other.Links) {
-		return false
-	}
-
-	return true
-}
-
-func (doc Document) Equal(other Document) bool {
-	return doc.DocumentBase.Equal(other.DocumentBase) || doc.OtherMeta != other.OtherMeta || !doc.Date.Equal(other.Date)
-}
+var _ yaml.NodeUnmarshaler = (*MdDocument)(nil)
+var _ yaml.BytesMarshaler = (*MdDocument)(nil)
 
 func visit(file InfoPath, visitQueue chan<- InfoPath, filterQueue chan<- InfoPath, ignoreHidden bool, wg *sync.WaitGroup) {
 	// TODO: extract error out of function
@@ -351,34 +183,34 @@ func (idx Index) Filter(paths []string, numWorkers uint) []string {
 
 // Create a comparison function for documents by field.
 // Allowed fields: path,title,date,filetime,meta
-func NewDocCmp(field string, reverse bool) (func(*Document, *Document) int, bool) {
+func NewDocCmp(field string, reverse bool) (func(*MdDocument, *MdDocument) int, bool) {
 	descMod := 1
 	if reverse {
 		descMod = -1
 	}
 	switch field {
 	case "path":
-		return func(a, b *Document) int {
+		return func(a, b *MdDocument) int {
 			return descMod * strings.Compare(a.Path, b.Path)
 		}, true
 	case "title":
-		return func(a, b *Document) int {
+		return func(a, b *MdDocument) int {
 			return descMod * strings.Compare(a.Title, b.Title)
 		}, true
 	case "date":
-		return func(a, b *Document) int {
+		return func(a, b *MdDocument) int {
 			return descMod * a.Date.Compare(b.Date)
 		}, true
 	case "filetime":
-		return func(a, b *Document) int {
+		return func(a, b *MdDocument) int {
 			return descMod * a.FileTime.Compare(b.FileTime)
 		}, true
 	case "meta":
-		return func(a, b *Document) int {
+		return func(a, b *MdDocument) int {
 			return descMod * strings.Compare(a.OtherMeta, b.OtherMeta)
 		}, true
 	case "headings":
-		return func(a, b *Document) int {
+		return func(a, b *MdDocument) int {
 			return descMod * strings.Compare(a.Headings, b.Headings)
 		}, true
 	}
@@ -386,8 +218,8 @@ func NewDocCmp(field string, reverse bool) (func(*Document, *Document) int, bool
 	return nil, false
 }
 
-func ParseDoc(path string, opts ParseOpts) (*Document, error) {
-	doc := &Document{Path: path, parseOpts: opts}
+func ParseDoc(path string, opts ParseOpts) (*MdDocument, error) {
+	doc := &MdDocument{Path: path, parseOpts: opts}
 
 	f, err := os.Open(path)
 	if err != nil {
@@ -455,16 +287,16 @@ func ParseDoc(path string, opts ParseOpts) (*Document, error) {
 	return doc, nil
 }
 
-func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*Document, uint64) {
+func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*MdDocument, uint64) {
 	jobs := make(chan string, numWorkers)
-	results := make(chan *Document, numWorkers)
-	docs := make(map[string]*Document, len(paths))
+	results := make(chan *MdDocument, numWorkers)
+	docs := make(map[string]*MdDocument, len(paths))
 	wg := &sync.WaitGroup{}
 
 	errCnt := &atomic.Uint64{}
 	wg.Add(int(numWorkers))
 	for range numWorkers {
-		go func(jobs <-chan string, results chan<- *Document, wg *sync.WaitGroup) {
+		go func(jobs <-chan string, results chan<- *MdDocument, wg *sync.WaitGroup) {
 			for path := range jobs {
 				doc, err := ParseDoc(path, opts)
 				if err != nil {
@@ -488,7 +320,7 @@ func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*Doc
 		close(jobs)
 	}(jobs, paths)
 
-	go func(results chan *Document, wg *sync.WaitGroup) {
+	go func(results chan *MdDocument, wg *sync.WaitGroup) {
 		wg.Wait()
 		close(results)
 	}(results, wg)

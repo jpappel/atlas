@@ -103,7 +103,7 @@ func RunQuery(gFlags GlobalFlags, qFlags QueryFlags, db *data.Query, searchQuery
 		return 0
 	}
 
-	outputableResults := make([]*index.Document, 0, len(results))
+	outputableResults := make([]*index.MdDocument, 0, len(results))
 	for _, v := range results {
 		outputableResults = append(outputableResults, v)
 	}

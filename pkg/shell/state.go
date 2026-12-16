@@ -82,7 +82,7 @@ func (v Value) String() string {
 		}
 		return artifact.String()
 	case VAL_RESULTS:
-		results, ok := v.Val.([]*index.Document)
+		results, ok := v.Val.([]*index.MdDocument)
 		if !ok {
 			panic("Corrupted Type (expected []*index.Document)")
 		}

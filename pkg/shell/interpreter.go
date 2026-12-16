@@ -598,7 +598,7 @@ out:
 				}
 				length = clause.Order()
 			case VAL_RESULTS:
-				results, ok := arg.Val.([]*index.Document)
+				results, ok := arg.Val.([]*index.MdDocument)
 				if !ok {
 					return true, fmt.Errorf("Type corruption during len, expected []*index.Document")
 				}
@@ -656,7 +656,7 @@ out:
 					}
 				}
 			case VAL_RESULTS:
-				if results, ok := arg.Val.([]*index.Document); !ok {
+				if results, ok := arg.Val.([]*index.MdDocument); !ok {
 					return true, fmt.Errorf("Type corruption during at, expecetd []*index.Document")
 				} else if idx < 0 || idx >= len(results) {
 					return false, fmt.Errorf("Index out of bounds")
@@ -722,7 +722,7 @@ out:
 					)
 				}
 			case VAL_RESULTS:
-				results, ok := arg.Val.([]*index.Document)
+				results, ok := arg.Val.([]*index.MdDocument)
 				if !ok {
 					return true, fmt.Errorf("Type corruption during slice, expected []*index.Document")
 				}
