@@ -1,9 +1,17 @@
 package index
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"context"
@@ -20,6 +28,10 @@ import (
 )
 
 type DocType int
+
+var ErrHeaderParse error = errors.New("Unable to parse YAML header")
+var DocParseRegex *regexp.Regexp
+var DocParsePdfConf *model.Configuration
 
 const (
 	MD_DOC = iota
@@ -70,6 +82,7 @@ func (self *MdDocument) MarshalYAML() ([]byte, error) {
 		{Key: "links", Value: self.Links},
 		{Key: "headings", Value: self.Headings},
 		{Key: "meta", Value: self.OtherMeta},
+		{Key: "images", Value: self.Images},
 	})
 }
 
@@ -201,6 +214,75 @@ func (e *PdfDateParseError) Error() string {
 	return "Failed to pase datetime in PDF: " + e.s
 }
 
+func ParseMd(path string, opts ParseOpts) (*MdDocument, error) {
+	doc := &MdDocument{DocType: MD_DOC, Path: path, parseOpts: opts}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	doc.FileTime = info.ModTime()
+
+	pos := YamlHeaderPos(f)
+	f.Seek(0, io.SeekStart)
+	if pos < 0 {
+		return nil, fmt.Errorf("Can't find YAML header in %s", path)
+	}
+	header := io.NewSectionReader(f, 0, pos)
+
+	if err := yaml.NewDecoder(header).Decode(doc); err != nil {
+		return nil, errors.Join(ErrHeaderParse, err)
+	}
+
+	if opts.ParseLinks || opts.ParseHeadings {
+		var buf bytes.Buffer
+		f.Seek(pos, io.SeekStart)
+		if _, err := io.Copy(&buf, f); err != nil {
+			return nil, err
+		}
+
+		const (
+			MATCH = iota
+			LH_HEADING
+			LH_LINK
+			HEADING
+			LINK
+		)
+
+		matches := DocParseRegex.FindAllSubmatch(buf.Bytes(), -1)
+		b := strings.Builder{}
+		for _, match := range matches {
+			if opts.ParseHeadings {
+				if len(match[LH_HEADING]) != 0 {
+					b.Write(match[LH_HEADING])
+					b.WriteByte('\n')
+				} else if len(match[HEADING]) != 0 {
+					b.Write(match[HEADING])
+					b.WriteByte('\n')
+				}
+			}
+
+			if opts.ParseLinks {
+				if len(match[LH_LINK]) != 0 {
+					doc.Links = append(doc.Links, string(match[LH_LINK]))
+				} else if len(match[LINK]) != 0 {
+					doc.Links = append(doc.Links, string(match[LINK]))
+				}
+			}
+		}
+
+		doc.Headings = b.String()
+	}
+
+	return doc, nil
+}
+
 // Parse a pdf into a document
 func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.Configuration) (*MdDocument, error) {
 	// TODO: set configure mode
@@ -208,7 +290,7 @@ func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.C
 	var pageRange []string
 	pageRange = nil
 
-	pdf := &MdDocument{Path: path, parseOpts: opts}
+	pdf := &MdDocument{DocType: PDF_DOC, Path: path, parseOpts: opts}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
@@ -348,4 +430,78 @@ func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.C
 	}
 
 	return pdf, nil
+}
+
+func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*MdDocument, uint64) {
+	jobs := make(chan string, numWorkers)
+	results := make(chan *MdDocument, numWorkers)
+	docs := make(map[string]*MdDocument, len(paths))
+	wg := &sync.WaitGroup{}
+
+	errCnt := &atomic.Uint64{}
+	wg.Add(int(numWorkers))
+	for range numWorkers {
+		go func(jobs <-chan string, results chan<- *MdDocument, wg *sync.WaitGroup) {
+			for path := range jobs {
+				var doc *MdDocument
+				var err error
+				// NOTE: I assumed that the paths are in an optimal enough order
+				//       so that checking the file extension is less expensive than
+				//       splitting pdf's into their own queue.
+				//       I'm guessing that a separate queue would shit up the file system access,
+				//       but I could be very wrong. I am too lazy to benchmark properly :)
+				if filepath.Ext(path) == ".pdf" {
+					// TODO: change context to one with deadline, some pdfs are big boys and should timeout
+					doc, err = ParsePdf(context.Background(), path, opts, DocParsePdfConf)
+				} else {
+					doc, err = ParseMd(path, opts)
+				}
+
+				if err != nil {
+					slog.Warn("Error occured while parsing file",
+						slog.String("path", path), slog.String("err", err.Error()),
+					)
+					errCnt.Add(1)
+					continue
+				}
+
+				results <- doc
+			}
+			wg.Done()
+		}(jobs, results, wg)
+	}
+
+	go func(jobs chan<- string, paths []string) {
+		for _, path := range paths {
+			jobs <- path
+		}
+		close(jobs)
+	}(jobs, paths)
+
+	go func(results chan *MdDocument, wg *sync.WaitGroup) {
+		wg.Wait()
+		close(results)
+	}(results, wg)
+
+	for doc := range results {
+		docs[doc.Path] = doc
+	}
+
+	return docs, errCnt.Load()
+}
+
+func init() {
+	// hand rolled btw =D
+	headingPattern := `(?:^|\n)(?<heading>#{1,6}.*)`
+	linkPattern := `\[.*\]\(\s*(?<link>.*(?:\b|/))\s*\)`
+	linkHeading := `(?:^|\n)(?<lh_heading>#{1,6}\s*\[.*\])\(\s*(?<lh_link>.*(?:\b|/))\s*\)`
+	DocParseRegex = regexp.MustCompile(
+		linkHeading + "|" +
+			headingPattern + "|" +
+			linkPattern,
+	)
+
+	// TODO: change to be user configurable
+	DocParsePdfConf = model.NewStatelessConfiguration()
+	DocParsePdfConf.Offline = true
 }

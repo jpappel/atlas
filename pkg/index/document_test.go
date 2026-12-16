@@ -14,6 +14,8 @@ import (
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
+const PDF_DOC = index.PDF_DOC
+
 var pdfCpuConf *model.Configuration
 
 func init() {
@@ -45,7 +47,7 @@ func newTestPdfWithProps(t *testing.T, jsonPath string, properties map[string]st
 	return path, pdfcpu_api.AddPropertiesFile(t.Context(), path, path, properties, pdfCpuConf)
 }
 
-func TestParseDocument(t *testing.T) {
+func TestParseMd(t *testing.T) {
 	tests := []struct {
 		name      string
 		pathMaker func(t *testing.T) string
@@ -236,7 +238,7 @@ func TestParseDocument(t *testing.T) {
 			path := tt.pathMaker(t)
 			tt.want.Path = path
 
-			got, gotErr := index.ParseDoc(path, tt.parseOpts)
+			got, gotErr := index.ParseMd(path, tt.parseOpts)
 
 			if !errors.Is(gotErr, tt.wantErr) {
 				t.Errorf("Recieved unexpected error: want %v got %v", tt.wantErr, gotErr)
@@ -275,7 +277,7 @@ func TestParsePdf(t *testing.T) {
 				return newTestPdfWithProps(t, "testdata/simpletext.json", properties)
 			},
 			index.ParseOpts{},
-			&index.MdDocument{Title: "a nice title"},
+			&index.MdDocument{DocType: PDF_DOC, Title: "a nice title"},
 			nil,
 		},
 		{
@@ -288,7 +290,7 @@ func TestParsePdf(t *testing.T) {
 				return newTestPdfWithProps(t, "testdata/simpletext.json", properties)
 			},
 			index.ParseOpts{},
-			&index.MdDocument{Title: "Abstract Algebra", Authors: []string{"David S. Dummit", "Richard M. Foote"}},
+			&index.MdDocument{DocType: PDF_DOC, Title: "Abstract Algebra", Authors: []string{"David S. Dummit", "Richard M. Foote"}},
 			nil,
 		},
 		// TODO: test creation date/filetime
@@ -311,7 +313,7 @@ func TestParsePdf(t *testing.T) {
 				return path, nil
 			},
 			index.ParseOpts{},
-			&index.MdDocument{Tags: []string{"redfish", "bluefish"}},
+			&index.MdDocument{DocType: PDF_DOC, Tags: []string{"redfish", "bluefish"}},
 			nil,
 		},
 		{
@@ -346,7 +348,7 @@ func TestParsePdf(t *testing.T) {
 				return path, nil
 			},
 			index.ParseOpts{ParseHeadings: true},
-			&index.MdDocument{Headings: "# Top Level 1 UwU\n## UwU A\n### Deepest UwU\n## UwU B\n# Top Level 2 OwO\n# Top Level 3 MwM"},
+			&index.MdDocument{DocType: PDF_DOC, Headings: "# Top Level 1 UwU\n## UwU A\n### Deepest UwU\n## UwU B\n# Top Level 2 OwO\n# Top Level 3 MwM"},
 			nil,
 		},
 		{
@@ -372,11 +374,12 @@ func TestParsePdf(t *testing.T) {
 				return path, nil
 			},
 			index.ParseOpts{ParseLinks: true},
-			&index.MdDocument{Links: []string{
+			&index.MdDocument{DocType: PDF_DOC, Links: []string{
 				"https://fsf.org", "https://neovim.io", "mailto:mail@test.com",
 			}},
 			nil,
 		},
+		// {}, // TODO: test images
 	}
 
 	for _, tt := range tests {
