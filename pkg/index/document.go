@@ -49,11 +49,11 @@ type DocumentBase struct {
 }
 
 type Document struct {
-	DocumentBase `yaml:",inline"`
-	DocType      DocType   `yaml:"-" json:"doctype"`
-	Date         time.Time `yaml:"-" json:"date"`
-	Images       []string  `yaml:"-" json:"images"`
-	OtherMeta    string    `yaml:"-" json:"meta"`
+	DocumentBase `yaml:",inline"` // TODO: reabsorb this struct
+	DocType      DocType          `yaml:"-" json:"doctype"`
+	Date         time.Time        `yaml:"-" json:"date"`
+	Images       []string         `yaml:"-" json:"images"`
+	OtherMeta    string           `yaml:"-" json:"meta"`
 	parseOpts    ParseOpts
 }
 
@@ -240,7 +240,8 @@ func ParseMd(path string, opts ParseOpts) (*Document, error) {
 		return nil, errors.Join(ErrHeaderParse, err)
 	}
 
-	if opts.ParseLinks || opts.ParseHeadings {
+	// a lil peek inside never hurt
+	if opts.ParseLinks || opts.ParseHeadings || opts.ParseImages {
 		var buf bytes.Buffer
 		f.Seek(pos, io.SeekStart)
 		if _, err := io.Copy(&buf, f); err != nil {
@@ -252,9 +253,11 @@ func ParseMd(path string, opts ParseOpts) (*Document, error) {
 			LH_HEADING
 			LH_LINK
 			HEADING
+			IMAGE
 			LINK
 		)
 
+		// TODO: consider using treesitter to parse this semantically
 		matches := DocParseRegex.FindAllSubmatch(buf.Bytes(), -1)
 		b := strings.Builder{}
 		for _, match := range matches {
@@ -265,6 +268,12 @@ func ParseMd(path string, opts ParseOpts) (*Document, error) {
 				} else if len(match[HEADING]) != 0 {
 					b.Write(match[HEADING])
 					b.WriteByte('\n')
+				}
+			}
+
+			if opts.ParseImages {
+				if len(match[IMAGE]) != 0 {
+					doc.Images = append(doc.Images, string(match[IMAGE]))
 				}
 			}
 
@@ -492,13 +501,12 @@ func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*Doc
 
 func init() {
 	// hand rolled btw =D
+	imagePattern := `!\[.*?\]\(\s*(?<image>.*?(?:\b|/))\s*\)`
 	headingPattern := `(?:^|\n)(?<heading>#{1,6}.*)`
-	linkPattern := `\[.*\]\(\s*(?<link>.*(?:\b|/))\s*\)`
-	linkHeading := `(?:^|\n)(?<lh_heading>#{1,6}\s*\[.*\])\(\s*(?<lh_link>.*(?:\b|/))\s*\)`
+	linkPattern := `\[.*?\]\(\s*(?<link>.*?(?:\b|/))\s*\)`
+	linkHeading := `(?:^|\n)(?<lh_heading>#{1,6}\s*\[.*?\])\(\s*(?<lh_link>.*?(?:\b|/))\s*\)`
 	DocParseRegex = regexp.MustCompile(
-		linkHeading + "|" +
-			headingPattern + "|" +
-			linkPattern,
+		strings.Join([]string{linkHeading, headingPattern, imagePattern, linkPattern}, "|"),
 	)
 
 	// TODO: change to be user configurable

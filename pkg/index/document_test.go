@@ -160,6 +160,7 @@ func TestParseMd(t *testing.T) {
 				But in this sentence, the [link]() should not get parsed.
 				The same is true for the [link](       	) in this sentence.
 				There must be a nonwhitespace characters for a link to be a [valid link](   destination  )
+				This is [a link](https://en.wikipedia.org/wiki/Hyperlink) on the same line as [another link](https://www.wikipedia.org/)
 				`)
 
 				return path
@@ -167,7 +168,8 @@ func TestParseMd(t *testing.T) {
 			index.ParseOpts{ParseLinks: true},
 			&index.Document{
 				Title: "Link test",
-				Links: []string{"https://jpappel.xyz", "destination"},
+				Links: []string{"https://jpappel.xyz", "destination",
+				"https://en.wikipedia.org/wiki/Hyperlink", "https://www.wikipedia.org/"},
 			},
 			nil,
 		},
@@ -231,7 +233,34 @@ func TestParseMd(t *testing.T) {
 			&index.Document{},
 			index.ErrHeaderParse,
 		},
-		// {}, // TODO: image parsing test
+		{
+			"images",
+			func(t *testing.T) string {
+				f, path := newTestFile(t, "images")
+				defer f.Close()
+
+				f.WriteString("---\n")
+				f.WriteString("title: Image test\n")
+				f.WriteString("---\n")
+				f.WriteString(`
+				Here are some words in a *markdown* file.
+				In this sentence there is a valid [hyperlink](https://jpappel.xyz).
+				But in this sentence, the [link]() should not get parsed.
+				The same is true for the [link](       	) in this sentence.
+				There must be a nonwhitespace characters for a link to be a [valid link](   destination  )
+				None of the above links should be parsed as images.
+				Only ![](https://commons.wikimedia.org/wiki/File:Legendre.jpg) and ![some file](local/file.png) should be parsed.
+				`)
+
+				return path
+			},
+			index.ParseOpts{ParseImages: true},
+			&index.Document{
+				Title:  "Image test",
+				Images: []string{"https://commons.wikimedia.org/wiki/File:Legendre.jpg", "local/file.png"},
+			},
+			nil,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -379,7 +408,6 @@ func TestParsePdf(t *testing.T) {
 			}},
 			nil,
 		},
-		// {}, // TODO: test images
 	}
 
 	for _, tt := range tests {
