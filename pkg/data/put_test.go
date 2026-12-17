@@ -32,9 +32,11 @@ func TestPut_Insert(t *testing.T) {
 				Tags:     []string{"foo", "bar", "oof", "baz"},
 				Headings: "#A Heading\n## Another Heading",
 				Links:    []string{"link_1", "link_2", "link_3"},
+				Images:   []string{"thumbnail.jpg", "fullsize.png"},
 			},
 			nil,
 		},
+		// TODO: test case of existing document
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -85,6 +87,7 @@ func TestPutMany_Insert(t *testing.T) {
 					Authors:  []string{"jp"},
 					Tags:     []string{"foo", "bar", "oof", "baz"},
 					Links:    []string{"link_1", "link_2", "link_3"},
+					Images:   []string{"thumbnail.jpg", "fullsize.png"},
 				},
 				"/file2": {
 					Path:     "/file2",
@@ -94,10 +97,12 @@ func TestPutMany_Insert(t *testing.T) {
 					Authors:  []string{"pj"},
 					Tags:     []string{"apple", "pear", "peach"},
 					Links:    []string{"a very useful link"},
+					Images:   []string{"really_important_figure.svg"},
 				},
 			},
 			wantErr: nil,
 		},
+		// TODO: test insert with partial existing data
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -110,7 +115,7 @@ func TestPutMany_Insert(t *testing.T) {
 			gotErr := p.Insert()
 			if !errors.Is(gotErr, tt.wantErr) {
 				t.Fatalf("Recieved unexpected error, got %v want %v", gotErr, tt.wantErr)
-			} else if err != nil {
+			} else if gotErr != nil {
 				return
 			}
 
@@ -130,6 +135,8 @@ func TestPutMany_Insert(t *testing.T) {
 				if !ok {
 					t.Errorf("Wanted doc with path %s but did not recieve it", path)
 				}
+				t.Log("Want Images:", wantDoc.Images)
+				t.Log("Got  Images:", gotDoc.Images)
 
 				if !wantDoc.Equal(*gotDoc) {
 					t.Errorf("Difference betwen docs!\ngot: %+v\nwant: %+v", gotDoc, wantDoc)

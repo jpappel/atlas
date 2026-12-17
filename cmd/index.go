@@ -15,7 +15,7 @@ import (
 
 type IndexFlags struct {
 	Filters    []index.DocFilter
-	PdfFilters []index.DocFilter // TODO: implement
+	PdfFilters []index.DocFilter
 	Subcommand string
 	index.ParseOpts
 }

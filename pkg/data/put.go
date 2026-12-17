@@ -60,6 +60,11 @@ func (p *Put) Insert(ctx context.Context) error {
 		return err
 	}
 
+	if err := p.images(); err != nil {
+		p.tx.Rollback()
+		return err
+	}
+
 	if err := p.authors(); err != nil {
 		p.tx.Rollback()
 		return err
@@ -88,6 +93,10 @@ func (p PutMany) Insert() error {
 		return fmt.Errorf("failed to insert links: %v", err)
 	}
 
+	if err := p.images(p.ctx); err != nil {
+		return fmt.Errorf("failed to insert images: %v", err)
+	}
+
 	if err := p.authors(p.ctx); err != nil {
 		return fmt.Errorf("failed to insert authors: %v", err)
 	}
@@ -109,9 +118,9 @@ func (p *Put) document() error {
 	meta := sql.NullString{String: p.Doc.OtherMeta, Valid: p.Doc.OtherMeta != ""}
 
 	result, err := p.tx.Exec(`
-	INSERT INTO Documents(path, title, date, fileTime, headings, meta)
-	VALUES (?,?,?,?,?,?)
-	`, p.Doc.Path, title, date, filetime, headings, meta)
+	INSERT INTO Documents(path, docType, title, date, fileTime, headings, meta)
+	VALUES (?,?,?,?,?,?,?)
+	`, p.Doc.Path, p.Doc.DocType.String(), title, date, filetime, headings, meta)
 	if err != nil {
 		return err
 	}
@@ -131,8 +140,8 @@ func (p *PutMany) documents(ctx context.Context) error {
 	}
 
 	stmt, err := tx.PrepareContext(ctx, `
-	INSERT INTO Documents(path, title, date, fileTime, headings, meta)
-	VALUES (?,?,?,?,?,?)
+	INSERT INTO Documents(path, docType, title, date, fileTime, headings, meta)
+	VALUES (?,?,?,?,?,?,?)
 	`)
 	if err != nil {
 		return err
@@ -148,7 +157,7 @@ func (p *PutMany) documents(ctx context.Context) error {
 		headings := sql.NullString{String: doc.Headings, Valid: doc.Headings != ""}
 		meta := sql.NullString{String: doc.OtherMeta, Valid: doc.OtherMeta != ""}
 
-		res, err := stmt.ExecContext(ctx, doc.Path, title, date, filetime, headings, meta)
+		res, err := stmt.ExecContext(ctx, doc.Path, doc.DocType.String(), title, date, filetime, headings, meta)
 		if err != nil {
 			tx.Rollback()
 			return err
@@ -266,6 +275,51 @@ func (p PutMany) links(ctx context.Context) error {
 	`
 		valueStr := fmt.Sprintf("(%d,?)", id)
 		query, args := BatchQuery(preQuery, "", valueStr, ",", "", len(doc.Links), doc.Links)
+		if _, err := tx.Exec(query+"\n ON CONFLICT DO NOTHING", args...); err != nil {
+			tx.Rollback()
+			return err
+		}
+	}
+
+	return tx.Commit()
+}
+
+func (p Put) images() error {
+	if len(p.Doc.Images) == 0 {
+		return nil
+	}
+
+	preQuery := `
+		INSERT INTO Images (docId, image)
+		VALUES
+	`
+
+	valueStr := fmt.Sprintf("(%d,?)", p.Id)
+	query, args := BatchQuery(preQuery, "", valueStr, ",", "", len(p.Doc.Images), p.Doc.Images)
+	if _, err := p.tx.Exec(query+"\n ON CONFLICT DO NOTHING", args...); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (p PutMany) images(ctx context.Context) error {
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+
+	for id, doc := range p.Docs {
+		if len(doc.Images) == 0 {
+			continue
+		}
+
+		preQuery := `
+		INSERT INTO Images (docId, image)
+		VALUES
+	`
+		valueStr := fmt.Sprintf("(%d,?)", id)
+		query, args := BatchQuery(preQuery, "", valueStr, ",", "", len(doc.Images), doc.Images)
 		if _, err := tx.Exec(query+"\n ON CONFLICT DO NOTHING", args...); err != nil {
 			tx.Rollback()
 			return err

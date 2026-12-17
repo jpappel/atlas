@@ -135,7 +135,6 @@ func main() {
 	logger := slog.New(logHandler)
 	slog.SetDefault(logger)
 
-	// TODO: remove later querier instances
 	querier := data.NewQuery(globalFlags.DBPath, VERSION)
 	defer querier.Close()
 

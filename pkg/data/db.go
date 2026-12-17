@@ -38,6 +38,8 @@ type Query struct {
 // output is in the form
 //
 // <query> <start><(n-1)*(<val><delim)>><val><stop>
+//
+// See `TestBatchQuery` in pkg/data/db_test.go for examples
 func BatchQuery[T any](query string, start string, val string, delim string, stop string, n int, baseArgs []T) (string, []any) {
 	args := make([]any, len(baseArgs))
 	for i, arg := range baseArgs {
@@ -165,6 +167,18 @@ func createSchema(db *sql.DB, version string) error {
 	}
 
 	_, err = tx.Exec(`
+	CREATE TABLE IF NOT EXISTS Images(
+		docId Int,
+		image TEXT NOT NULL,
+		FOREIGN KEY (docId) REFERENCES Documents(id) ON DELETE CASCADE,
+		UNIQUE(docId, image)
+	)`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	_, err = tx.Exec(`
 	CREATE TABLE IF NOT EXISTS DocumentAuthors(
 		docId INT NOT NULL,
 		authorId INT NOT NULL,
@@ -208,6 +222,12 @@ func createSchema(db *sql.DB, version string) error {
 	}
 
 	_, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_links_link ON Links(link)")
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	_, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_images_link ON Images(image)")
 	if err != nil {
 		tx.Rollback()
 		return err
@@ -426,6 +446,7 @@ func createSchema(db *sql.DB, version string) error {
 	CREATE VIEW IF NOT EXISTS Search AS
 	SELECT
 		d.id AS docId,
+		d.docType as docType,
 		d_fts.path,
 		d_fts.title,
 		d.date,
@@ -434,7 +455,8 @@ func createSchema(db *sql.DB, version string) error {
 		d_fts.meta,
 		a_fts.author,
 		t_fts.tag,
-		l_fts.link
+		l_fts.link,
+		imgs.image
 	FROM Documents d
 	JOIN Documents_fts as d_fts ON d.id = d_fts.rowid
 	LEFT JOIN DocumentAuthors da ON d.id = da.docId
@@ -442,6 +464,7 @@ func createSchema(db *sql.DB, version string) error {
 	LEFT JOIN DocumentTags dt ON d.id = dt.docId
 	LEFT JOIN Tags_fts t_fts ON dt.tagId = t_fts.rowid
 	LEFT JOIN Links_fts l_fts ON d.id = l_fts.docId
+	LEFT JOIN Images imgs ON d.id = imgs.docId
 	`)
 	if err != nil {
 		tx.Rollback()
@@ -484,9 +507,9 @@ func (q Query) Get(ctx context.Context, indexRoot string) (*index.Index, error) 
 	}
 
 	idx := &index.Index{
-		Root:      indexRoot,
-		Documents: docs,
-		Filters:   index.DefaultFilters(),
+		Root:       indexRoot,
+		Documents:  docs,
+		Filters:    index.DefaultFilters(),
 		PdfFilters: index.DefaultPdfFilters(),
 	}
 

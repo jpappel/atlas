@@ -15,8 +15,8 @@ func singleDoc(t *testing.T) *sql.DB {
 	db := data.NewMemDB("test")
 
 	if _, err := db.Exec(`
-	INSERT INTO Documents (path, title, date, fileTime, headings)
-	VALUES ("/file", "A file", 1, 2, '# A Heading' || CHAR(10))
+	INSERT INTO Documents (path, docType, title, date, fileTime, headings)
+	VALUES ("/file", "md", "A file", 1, 2, '# A Heading' || CHAR(10))
 	`); err != nil {
 		t.Fatal("err inserting doc:", err)
 	}
@@ -55,6 +55,12 @@ func singleDoc(t *testing.T) *sql.DB {
 	`); err != nil {
 		t.Fatal("err inserting links:", err)
 	}
+	if _, err := db.Exec(`
+	INSERT INTO Images (docId, image)
+	VALUES (1, 'latoillette.jpg'), (1, 'labsinthe.png')
+	`); err != nil {
+		t.Fatal("err inserting images:", err)
+	}
 
 	return db
 }
@@ -64,9 +70,9 @@ func multiDoc(t *testing.T) *sql.DB {
 	db := data.NewMemDB("test")
 
 	if _, err := db.Exec(`
-	INSERT INTO Documents (path, title, date, fileTime, headings)
-	VALUES ("/notes/anote.md", "A note", 1, 2, '#Top Level' || CHAR(10) || '## Second Level' || CHAR(10)),
-		   ("README.md", "read this file!", 3, 4, NULL)
+	INSERT INTO Documents (path, docType, title, date, fileTime, headings)
+	VALUES ("/notes/anote.md", "md", "A note", 1, 2, '#Top Level' || CHAR(10) || '## Second Level' || CHAR(10)),
+		   ("README.md", "md", "read this file!", 3, 4, NULL)
 	`); err != nil {
 		t.Fatal("err inserting doc:", err)
 	}
@@ -106,6 +112,13 @@ func multiDoc(t *testing.T) *sql.DB {
 		t.Fatal("err inserting links:", err)
 	}
 
+	if _, err := db.Exec(`
+	INSERT INTO Images (docId, image)
+	VALUES (1, 'wood_lane.png'), (2, 'the_sheltered_path.png')
+	`); err != nil {
+		t.Fatal("err inserting images:", err)
+	}
+
 	return db
 }
 
@@ -124,12 +137,14 @@ func TestFill_Get(t *testing.T) {
 			},
 			index.Document{
 				Path:     "/file",
+				DocType:  index.MD_DOC,
 				Title:    "A file",
 				Date:     time.Unix(1, 0),
 				FileTime: time.Unix(2, 0),
 				Authors:  []string{"jp"},
 				Tags:     []string{"foo", "bar", "oof", "baz"},
 				Links:    []string{"link1", "link2"},
+				Images:   []string{"latoillette.jpg", "labsinthe.png"},
 				Headings: "# A Heading\n",
 			},
 			nil,
@@ -169,6 +184,7 @@ func TestFillMany_Get(t *testing.T) {
 			map[string]*index.Document{
 				"/notes/anote.md": {
 					Path:     "/notes/anote.md",
+					DocType:  index.MD_DOC,
 					Title:    "A note",
 					Date:     time.Unix(1, 0),
 					FileTime: time.Unix(2, 0),
@@ -176,15 +192,18 @@ func TestFillMany_Get(t *testing.T) {
 					Tags:     []string{"foo", "baz"},
 					Headings: "#Top Level\n## Second Level\n",
 					Links:    []string{"/home"},
+					Images: []string{"wood_lane.png"},
 				},
 				"README.md": {
 					Path:     "README.md",
+					DocType:  index.MD_DOC,
 					Title:    "read this file!",
 					Date:     time.Unix(3, 0),
 					FileTime: time.Unix(4, 0),
 					Authors:  []string{"anonymous", "jp"},
 					Tags:     []string{"bar", "oof"},
 					Links:    []string{"rsync://rsync.kernel.org/pub/"},
+					Images:   []string{"the_sheltered_path.png"},
 				},
 			},
 			nil,

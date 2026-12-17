@@ -38,6 +38,28 @@ const (
 	PDF_DOC
 )
 
+func (t DocType) String() string {
+	switch t {
+	case MD_DOC:
+		return "md"
+	case PDF_DOC:
+		return "pdf"
+	default:
+		return "unknown"
+	}
+}
+
+func NewDocType(s string) DocType {
+	switch s {
+	case "md":
+		return MD_DOC
+	case "pdf":
+		return PDF_DOC
+	default:
+		return MD_DOC
+	}
+}
+
 type DocumentBase struct {
 	Path     string    `yaml:"-" json:"path"`
 	Title    string    `yaml:"title" json:"title"`
@@ -61,7 +83,7 @@ type ParseOpts struct {
 	ParseMeta       bool
 	ParseHeadings   bool // TODO: rename to outline to better describe pdf and md structure
 	ParseLinks      bool
-	ParseImages     bool // TODO: implement
+	ParseImages     bool
 	IgnoreDateError bool
 	IgnoreMetaError bool
 	IgnoreHidden    bool
@@ -207,6 +229,10 @@ func (docBase DocumentBase) Equal(other DocumentBase) bool {
 }
 
 func (self Document) Equal(other Document) bool {
+	// NOTE: we ignore image ordering here since at the time of writing there
+	//       is no way of reconstructing it when pulling from the database
+	slices.Sort(self.Images)
+	slices.Sort(other.Images)
 	return self.DocType == other.DocType && self.DocumentBase.Equal(other.DocumentBase) && self.OtherMeta == other.OtherMeta && self.Date.Equal(other.Date) && slices.Equal(self.Images, other.Images)
 }
 
@@ -294,8 +320,6 @@ func ParseMd(path string, opts ParseOpts) (*Document, error) {
 
 // Parse a pdf into a document
 func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.Configuration) (*Document, error) {
-	// TODO: set configure mode
-	// 		disable internet
 	var pageRange []string
 	pageRange = nil
 

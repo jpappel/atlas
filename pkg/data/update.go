@@ -52,6 +52,11 @@ func (u *Update) Update(ctx context.Context) error {
 		return err
 	}
 
+	if err := u.images(); err != nil {
+		u.tx.Rollback()
+		return err
+	}
+
 	if err := u.authors(); err != nil {
 		u.tx.Rollback()
 		return err
@@ -92,6 +97,12 @@ func (u *UpdateMany) Update(ctx context.Context) error {
 		return err
 	}
 
+	if err := u.images(); err != nil {
+		slog.Debug("Error updating images")
+		u.tx.Rollback()
+		return err
+	}
+
 	if err := u.authors(); err != nil {
 		slog.Debug("Error updating authors")
 		u.tx.Rollback()
@@ -127,22 +138,24 @@ func (u *Update) document() (bool, error) {
 		return false, nil
 	}
 
+	docType := u.Doc.DocType.String()
 	title := sql.NullString{String: u.Doc.Title, Valid: u.Doc.Title != ""}
 	date := sql.NullInt64{Int64: u.Doc.Date.Unix(), Valid: !u.Doc.Date.IsZero()}
 	headings := sql.NullString{String: u.Doc.Headings, Valid: u.Doc.Headings != ""}
 	meta := sql.NullString{String: u.Doc.OtherMeta, Valid: u.Doc.OtherMeta != ""}
 
 	_, err := u.tx.Exec(`
-	INSERT INTO Documents(path, title, date, fileTime, headings, meta)
-	VALUES (?,?,?,?,?,?)
+	INSERT INTO Documents(path, docType, title, date, fileTime, headings, meta)
+	VALUES (?,?,?,?,?,?,?)
 	ON CONFLICT(path)
 	DO UPDATE SET
 		title=excluded.title,
+		docType=excluded.docType,
 		date=excluded.date,
 		fileTime=excluded.fileTime,
 		headings=excluded.headings,
 		meta=excluded.meta
-	`, u.Doc.Path, title, date, filetime, headings, meta)
+	`, u.Doc.Path, docType, title, date, filetime, headings, meta)
 	if err != nil {
 		return true, err
 	}
@@ -159,6 +172,7 @@ func (u *UpdateMany) documents() (bool, error) {
 	_, err := u.tx.Exec(`
 	CREATE TEMPORARY TABLE updateDocs (
 		path TEXT UNIQUE NOT NULL,
+		docType TEXT,
 		title TEXT,
 		date INT,
 		fileTime INT,
@@ -170,13 +184,14 @@ func (u *UpdateMany) documents() (bool, error) {
 	}
 	defer u.tx.Exec("DROP TABLE temp.updateDocs")
 
-	tempInsertStmt, err := u.tx.Prepare("INSERT INTO temp.updateDocs VALUES (?,?,?,?,?,?)")
+	tempInsertStmt, err := u.tx.Prepare("INSERT INTO temp.updateDocs VALUES (?,?,?,?,?,?,?)")
 	if err != nil {
 		return false, err
 	}
 	defer tempInsertStmt.Close()
 
 	for path, doc := range u.PathDocs {
+		docType := doc.DocType.String()
 		filetime := sql.NullInt64{
 			Int64: doc.FileTime.Unix(),
 			Valid: !doc.FileTime.IsZero(),
@@ -197,7 +212,7 @@ func (u *UpdateMany) documents() (bool, error) {
 			String: doc.OtherMeta,
 			Valid:  doc.OtherMeta != "",
 		}
-		if _, err := tempInsertStmt.Exec(path, title, date, filetime, headings, meta); err != nil {
+		if _, err := tempInsertStmt.Exec(path, docType, title, date, filetime, headings, meta); err != nil {
 			return false, err
 		}
 	}
@@ -213,9 +228,10 @@ func (u *UpdateMany) documents() (bool, error) {
 	}
 
 	_, err = u.tx.Exec(`
-	INSERT INTO Documents (path, title, date, fileTime, headings, meta)
+	INSERT INTO Documents (path, docType, title, date, fileTime, headings, meta)
 	SELECT * FROM updateDocs WHERE TRUE
 	ON CONFLICT(path) DO UPDATE SET
+		docType=excluded.docType,
 		title=excluded.title,
 		date=excluded.date,
 		fileTime=excluded.fileTime,
@@ -260,6 +276,10 @@ func (u Update) tags() error {
 	WHERE docId = ?
 	`, u.Id); err != nil {
 		return err
+	}
+
+	if len(u.Doc.Tags) == 0 {
+		return nil
 	}
 
 	query, args := BatchQuery(
@@ -343,6 +363,10 @@ func (u Update) links() error {
 		return err
 	}
 
+	if len(u.Doc.Links) == 0 {
+		return nil
+	}
+
 	query, args := BatchQuery(
 		"INSERT INTO Links VALUES ",
 		"", fmt.Sprintf("(%d,?)", u.Id), ",", "",
@@ -374,6 +398,57 @@ func (u UpdateMany) links() error {
 
 		for _, link := range doc.Links {
 			if _, err := insertStmt.Exec(id, link); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func (u Update) images() error {
+	if _, err := u.tx.Exec(`
+	DELETE FROM Images
+	WHERE docId = ?
+	`, u.Id); err != nil {
+		return err
+	}
+
+	if len(u.Doc.Images) == 0 {
+		return nil
+	}
+
+	query, args := BatchQuery(
+		"INSERT INTO Images VALUES ",
+		"", fmt.Sprintf("(%d,?)", u.Id), ",", "",
+		len(u.Doc.Images), u.Doc.Images,
+	)
+	if _, err := u.tx.Exec(query, args...); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (u UpdateMany) images() error {
+	deleteStmt, err := u.tx.Prepare("DELETE FROM Images WHERE docId = ?")
+	if err != nil {
+		return err
+	}
+	defer deleteStmt.Close()
+	insertStmt, err := u.tx.Prepare("INSERT OR IGNORE INTO Images VALUES (?,?)")
+	if err != nil {
+		return err
+	}
+	defer insertStmt.Close()
+
+	for id, doc := range u.Docs {
+		if _, err := deleteStmt.Exec(id); err != nil {
+			return err
+		}
+
+		for _, image := range doc.Images {
+			if _, err := insertStmt.Exec(id, image); err != nil {
 				return err
 			}
 		}

@@ -38,6 +38,9 @@ func (f Fill) Get(ctx context.Context) (*index.Document, error) {
 	if err := f.links(ctx); err != nil {
 		return nil, err
 	}
+	if err := f.images(ctx); err != nil {
+		return nil, err
+	}
 
 	return f.doc, nil
 }
@@ -55,6 +58,9 @@ func (f *FillMany) Get(ctx context.Context) (map[string]*index.Document, error) 
 	if err := f.links(ctx); err != nil {
 		return nil, err
 	}
+	if err := f.images(ctx); err != nil {
+		return nil, err
+	}
 	if err := f.authors(ctx); err != nil {
 		return nil, err
 	}
@@ -68,16 +74,18 @@ func (f *Fill) document(ctx context.Context) error {
 	var fileTimeEpoch sql.NullInt64
 	var headings sql.NullString
 	var meta sql.NullString
+	var docTypeString string
 
 	row := f.Db.QueryRowContext(ctx, `
-	SELECT id, title, date, fileTime, headings, meta
+	SELECT id, docType, title, date, fileTime, headings, meta
 	FROM Documents
 	WHERE path = ?
 	`, f.Path)
-	if err := row.Scan(&f.id, &title, &dateEpoch, &fileTimeEpoch, &headings, &meta); err != nil {
+	if err := row.Scan(&f.id, &docTypeString, &title, &dateEpoch, &fileTimeEpoch, &headings, &meta); err != nil {
 		return err
 	}
 
+	f.doc.DocType = index.NewDocType(docTypeString)
 	if title.Valid {
 		f.doc.Title = title.String
 	}
@@ -102,7 +110,7 @@ func (f *FillMany) documents(ctx context.Context, rows *sql.Rows) error {
 	if rows == nil {
 		var err error
 		rows, err = f.Db.QueryContext(ctx, `
-	SELECT id, path, title, date, fileTime, headings, meta
+	SELECT id, path, docType, title, date, fileTime, headings, meta
 	FROM Documents
 	`)
 		if err != nil {
@@ -130,17 +138,18 @@ func (f *FillMany) documents(ctx context.Context, rows *sql.Rows) error {
 	}
 
 	var id int
-	var docPath string
+	var docPath, docTypeString string
 	var title, headings, meta sql.NullString
 	var dateEpoch, filetimeEpoch sql.NullInt64
 
 	for rows.Next() {
-		if err := rows.Scan(&id, &docPath, &title, &dateEpoch, &filetimeEpoch, &headings, &meta); err != nil {
+		if err := rows.Scan(&id, &docPath, &docTypeString, &title, &dateEpoch, &filetimeEpoch, &headings, &meta); err != nil {
 			return err
 		}
 
 		doc := &index.Document{
-			Path: docPath,
+			Path:    docPath,
+			DocType: index.NewDocType(docTypeString),
 		}
 
 		if title.Valid {
@@ -343,6 +352,64 @@ func (f FillMany) links(ctx context.Context) error {
 				return err
 			}
 			doc.Links = append(doc.Links, linkPath)
+		}
+
+		rows.Close()
+	}
+
+	return nil
+}
+
+func (f Fill) images(ctx context.Context) error {
+	rows, err := f.Db.QueryContext(ctx, `
+	SELECT image
+	FROM Images
+	WHERE Images.docId = ?
+	`, f.id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	var image string
+	images := make([]string, 0)
+	for rows.Next() {
+		if err := rows.Scan(&image); err != nil {
+			return err
+		}
+		images = append(images, image)
+	}
+	f.doc.Images = images
+
+	return nil
+}
+
+func (f FillMany) images(ctx context.Context) error {
+	stmt, err := f.Db.PrepareContext(ctx, `
+	SELECT image
+	FROM Images
+	WHERE Images.docId = ?
+	`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+
+	// PERF: parallelize
+	var imagePath string
+	for path, id := range f.ids {
+		rows, err := stmt.QueryContext(ctx, id)
+		if err != nil {
+			return err
+		}
+
+		doc := f.docs[path]
+		for rows.Next() {
+			if err := rows.Scan(&imagePath); err != nil {
+				rows.Close()
+				return err
+			}
+			doc.Images = append(doc.Images, imagePath)
 		}
 
 		rows.Close()
