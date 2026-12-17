@@ -41,6 +41,7 @@ func (s Statements) buildCompile(b *strings.Builder, delim string) ([]any, error
 		switch cat {
 		case CAT_PATH:
 			catStr = "path "
+		// TODO: extension category
 		case CAT_AUTHOR:
 			catStr = "author "
 		case CAT_DATE:
@@ -49,6 +50,7 @@ func (s Statements) buildCompile(b *strings.Builder, delim string) ([]any, error
 			catStr = "fileTime "
 		case CAT_LINKS:
 			catStr = "link "
+		// TODO: images category
 		case CAT_META:
 			catStr = "meta "
 		case CAT_TAGS:

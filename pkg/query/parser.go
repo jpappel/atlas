@@ -13,6 +13,7 @@ import (
 
 type catType int
 
+// TODO: add parser types for ext and images
 const (
 	CAT_UNKNOWN catType = iota
 	CAT_PATH

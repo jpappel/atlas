@@ -9,6 +9,8 @@ import (
 	"golang.org/x/term"
 )
 
+// TODO: consider swapping golang.org/x/term out for libghostty
+
 func (inter *Interpreter) runNonInteractive() error {
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {

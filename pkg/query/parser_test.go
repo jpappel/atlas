@@ -57,7 +57,9 @@ func TestParse(t *testing.T) {
 			},
 		},
 		nil,
-	}, {
+	},
+	// TODO: add clause testing every statement category
+	{
 		"nested clause",
 		[]query.Token{
 			{Type: TOK_CLAUSE_START}, {Type: TOK_CLAUSE_AND},

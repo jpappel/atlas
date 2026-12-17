@@ -93,26 +93,28 @@ As a quality of life feature, an implicit top level 'and' clause is added. This 
 Categories have short and long identifiers. They also have an associated type which modifies
 how operators are applied to it.
 
-  Category     - Type
-  	p path     - String
-	T title    - String
-	a author   - Set
-	d date     - Date
-	f filetime - Date
-	t tags     - Set
-	h headings - String
-	l links    - Set
-	m meta     - String
+  Category      - Type
+  	p path      - String
+	e extension - String
+	T title     - String
+	a author    - Set
+	d date      - Date
+	f filetime  - Date
+	t tags      - Set
+	h headings  - String
+	l links     - Set
+	i images    - String
+	m meta      - String
 
-  Operator    - Supported Types - Value
-  	!=        - All             - Not Equal (Not In for Sets)
-  	>=        - Dates           - Greater Than or Equal
-  	<=        - Dates           - Less Than or Equal
-  	<         - Dates           - Less Than
-  	>         - Dates           - Greater Than
-  	=         - All             - Equal (In for Sets)
-  	: ~       - All             - Approximate (Approximately In for Sets)
-  	/         - String,Set      - Regular Expression
+  Operator      - Supported Types - Value
+  	!=          - All             - Not Equal (Not In for Sets)
+  	>=          - Dates           - Greater Than or Equal
+  	<=          - Dates           - Less Than or Equal
+  	<           - Dates           - Less Than
+  	>           - Dates           - Greater Than
+  	=           - All             - Equal (In for Sets)
+  	: ~         - All             - Approximate (Approximately In for Sets)
+  	/           - String,Set      - Regular Expression
 
 Values containg spaces must be surrounded in double quotes.
 Atlas recognizes many of the common date formats.
@@ -136,6 +138,7 @@ Atlas recognizes many of the common date formats.
 
   Placeholder - Type - Value
        %p     - Str  - path
+	   %e     - Str  - extension
        %T     - Str  - title
        %d     - Date - date
        %f     - Date - filetime
@@ -143,6 +146,7 @@ Atlas recognizes many of the common date formats.
        %t     - List - tags
 	   %h     - Str  - headings (newline separated)
        %l     - List - links
+	   %i     - List - images
        %m     - Str  - meta
 
   Examples:

@@ -11,12 +11,14 @@ import (
 const (
 	OUT_TOK_STR      = query.OUT_TOK_STR
 	OUT_TOK_PATH     = query.OUT_TOK_PATH
+	OUT_TOK_EXT      = query.OUT_TOK_PATH
 	OUT_TOK_TITLE    = query.OUT_TOK_TITLE
 	OUT_TOK_DATE     = query.OUT_TOK_DATE
 	OUT_TOK_FILETIME = query.OUT_TOK_FILETIME
 	OUT_TOK_AUTHORS  = query.OUT_TOK_AUTHORS
 	OUT_TOK_TAGS     = query.OUT_TOK_TAGS
 	OUT_TOK_LINKS    = query.OUT_TOK_LINKS
+	OUT_TOK_IMAGES   = query.OUT_TOK_IMAGES
 	OUT_TOK_META     = query.OUT_TOK_META
 )
 
@@ -42,6 +44,7 @@ func Test_parseOutputFormat(t *testing.T) {
 			[]string{" ", " ", " authors:", " tags:"},
 			nil,
 		},
+		// TODO: add test for every output token
 		{
 			"literal percents",
 			"%%%p%%%T%%",

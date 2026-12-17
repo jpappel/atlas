@@ -16,16 +16,18 @@ const DefaultOutputFormat string = "%p %T %d authors:%a tags:%t"
 type OutputToken uint64
 
 const (
-	OUT_TOK_STR      OutputToken = iota
-	OUT_TOK_PATH                 // %p %path
-	OUT_TOK_TITLE                // %T %title
-	OUT_TOK_DATE                 // %d %date
-	OUT_TOK_FILETIME             // %f %filetime
-	OUT_TOK_AUTHORS              // %a %authors
-	OUT_TOK_TAGS                 // %t %tags
-	OUT_TOK_HEADINGS             // %h %headings
-	OUT_TOK_LINKS                // %l %links
-	OUT_TOK_META                 // %m %meta
+	OUT_TOK_STR  OutputToken = iota
+	OUT_TOK_PATH             // %p %path
+	OUT_TOK_EXT
+	OUT_TOK_TITLE    // %T %title
+	OUT_TOK_DATE     // %d %date
+	OUT_TOK_FILETIME // %f %filetime
+	OUT_TOK_AUTHORS  // %a %authors
+	OUT_TOK_TAGS     // %t %tags
+	OUT_TOK_HEADINGS // %h %headings
+	OUT_TOK_LINKS    // %l %links
+	OUT_TOK_IMAGES
+	OUT_TOK_META // %m %meta
 )
 
 type Outputer interface {
@@ -208,6 +210,8 @@ func ParseOutputFormat(formatStr string) ([]OutputToken, []string, error) {
 				toks = append(toks, OUT_TOK_STR)
 			case "%p":
 				toks = append(toks, OUT_TOK_PATH)
+			case "%e":
+				toks = append(toks, OUT_TOK_EXT)
 			case "%T":
 				toks = append(toks, OUT_TOK_TITLE)
 			case "%d":
@@ -222,6 +226,8 @@ func ParseOutputFormat(formatStr string) ([]OutputToken, []string, error) {
 				toks = append(toks, OUT_TOK_HEADINGS)
 			case "%l":
 				toks = append(toks, OUT_TOK_LINKS)
+			case "%i":
+				toks = append(toks, OUT_TOK_IMAGES)
 			case "%m":
 				toks = append(toks, OUT_TOK_META)
 			default:
@@ -316,6 +322,8 @@ func (o CustomOutput) writeDoc(w io.Writer, doc *index.Document) (int, error) {
 			curStrTok++
 		case OUT_TOK_PATH:
 			b.WriteString(doc.Path)
+		case OUT_TOK_EXT:
+			b.WriteString(doc.DocType.String())
 		case OUT_TOK_TITLE:
 			b.WriteString(doc.Title)
 		case OUT_TOK_DATE:
@@ -330,6 +338,8 @@ func (o CustomOutput) writeDoc(w io.Writer, doc *index.Document) (int, error) {
 			b.WriteString(doc.Headings)
 		case OUT_TOK_LINKS:
 			b.WriteString(strings.Join(doc.Links, o.listSeparator))
+		case OUT_TOK_IMAGES:
+			b.WriteString(strings.Join(doc.Images, o.listSeparator))
 		case OUT_TOK_META:
 			b.WriteString(doc.OtherMeta)
 		default:
