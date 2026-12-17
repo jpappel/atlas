@@ -33,6 +33,7 @@ const (
 	TOK_OP_RE  // regex match
 	// categories
 	TOK_CAT_PATH
+	TOK_CAT_EXT // extension/doctype
 	TOK_CAT_TITLE
 	TOK_CAT_AUTHOR
 	TOK_CAT_DATE
@@ -40,6 +41,7 @@ const (
 	TOK_CAT_TAGS
 	TOK_CAT_HEADINGS
 	TOK_CAT_LINKS
+	TOK_CAT_IMAGES
 	TOK_CAT_META
 	// values
 	TOK_VAL_STR
@@ -83,6 +85,8 @@ func (tokType queryTokenType) String() string {
 		return "Greater Than"
 	case TOK_CAT_PATH:
 		return "Filepath Category"
+	case TOK_CAT_EXT:
+		return "Extension Category"
 	case TOK_CAT_TITLE:
 		return "Title Category"
 	case TOK_CAT_AUTHOR:
@@ -97,6 +101,8 @@ func (tokType queryTokenType) String() string {
 		return "Headings Category"
 	case TOK_CAT_LINKS:
 		return "Links Category"
+	case TOK_CAT_IMAGES:
+		return "Images Category"
 	case TOK_CAT_META:
 		return "Metadata Category"
 	case TOK_VAL_DATETIME:
@@ -125,8 +131,9 @@ func (tokType queryTokenType) Any(expected ...queryTokenType) bool {
 }
 
 func (t queryTokenType) isCategory() bool {
-	return t.Any(TOK_CAT_PATH, TOK_CAT_TITLE, TOK_CAT_AUTHOR,
-		TOK_CAT_DATE, TOK_CAT_FILETIME, TOK_CAT_TAGS, TOK_CAT_HEADINGS, TOK_CAT_LINKS,
+	return t.Any(TOK_CAT_PATH, TOK_CAT_EXT, TOK_CAT_TITLE, TOK_CAT_AUTHOR,
+		TOK_CAT_DATE, TOK_CAT_FILETIME, TOK_CAT_TAGS, TOK_CAT_HEADINGS,
+		TOK_CAT_LINKS, TOK_CAT_IMAGES,
 		TOK_CAT_META)
 }
 
@@ -259,6 +266,8 @@ func tokenizeCategory(s string) Token {
 	switch s {
 	case "p", "path":
 		t.Type = TOK_CAT_PATH
+	case "e", "extension":
+		t.Type = TOK_CAT_EXT
 	case "T", "title":
 		t.Type = TOK_CAT_TITLE
 	case "a", "author":
@@ -273,6 +282,8 @@ func tokenizeCategory(s string) Token {
 		t.Type = TOK_CAT_HEADINGS
 	case "l", "links":
 		t.Type = TOK_CAT_LINKS
+	case "i", "images":
+		t.Type = TOK_CAT_IMAGES
 	case "m", "meta":
 		t.Type = TOK_CAT_META
 	}
@@ -289,7 +300,9 @@ func tokenizeValue(s string, catType queryTokenType) Token {
 	switch catType {
 	case TOK_CAT_DATE, TOK_CAT_FILETIME:
 		t.Type = TOK_VAL_DATETIME
-	case TOK_CAT_PATH, TOK_CAT_TITLE, TOK_CAT_AUTHOR, TOK_CAT_TAGS, TOK_CAT_HEADINGS, TOK_CAT_LINKS, TOK_CAT_META:
+	case TOK_CAT_PATH, TOK_CAT_EXT,
+		TOK_CAT_TITLE, TOK_CAT_AUTHOR, TOK_CAT_TAGS, TOK_CAT_HEADINGS,
+		TOK_CAT_LINKS, TOK_CAT_IMAGES, TOK_CAT_META:
 		t.Type = TOK_VAL_STR
 	}
 	return t
@@ -320,7 +333,9 @@ func TokensStringify(tokens []Token) string {
 		case TOK_CLAUSE_AND:
 			b.WriteString("and\n")
 			indentLvl += 1
-		case TOK_CAT_PATH, TOK_CAT_TITLE, TOK_CAT_AUTHOR, TOK_CAT_DATE, TOK_CAT_FILETIME, TOK_CAT_HEADINGS, TOK_CAT_TAGS, TOK_CAT_LINKS, TOK_CAT_META, TOK_OP_NEG:
+		case TOK_CAT_PATH, TOK_CAT_EXT,
+			TOK_CAT_TITLE, TOK_CAT_AUTHOR, TOK_CAT_DATE, TOK_CAT_FILETIME, TOK_CAT_HEADINGS, TOK_CAT_TAGS,
+			TOK_CAT_LINKS, TOK_CAT_IMAGES, TOK_CAT_META, TOK_OP_NEG:
 			if i == 0 || tokens[i-1].Type != TOK_OP_NEG {
 				writeIndent(&b, indentLvl)
 			}
@@ -338,7 +353,19 @@ func TokensStringify(tokens []Token) string {
 
 func init() {
 	negPattern := `(?<negation>-?)`
-	categoryPattern := `(?<category>T|p(?:ath)?|a(?:uthor)?|d(?:ate)?|f(?:iletime)?|t(?:ags|itle)?|h(?:eadings)?|l(?:inks)?|m(?:eta)?)`
+	categoryPattern := "(?<category>" + strings.Join([]string{
+		"T", // capital leader for Title
+		"p(?:ath)?",
+		"e(?:xtension)?",
+		"a(?:uthor)?",
+		"d(?:ate)?",
+		"f(?:iletime)?",
+		"t(?:ags|itle)?",
+		"h(?:eadings)?",
+		"l(?:inks)?",
+		"i(?:mages)?",
+		"m(?:eta)?",
+	}, "|") + ")"
 	opPattern := `(?<operator>!=|<=|>=|=|:|/|~|<|>)`
 	valPattern := `(?<value>".*?"|\S*[^\s\)])`
 	statementPattern := `(?<statement>` + negPattern + categoryPattern + opPattern + valPattern + `)`

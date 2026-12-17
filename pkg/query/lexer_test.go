@@ -23,6 +23,8 @@ const (
 	TOK_OP_GE        = query.TOK_OP_GE
 	TOK_OP_GT        = query.TOK_OP_GT
 	TOK_OP_RE        = query.TOK_OP_RE
+	TOK_CAT_PATH     = query.TOK_CAT_PATH
+	TOK_CAT_EXT      = query.TOK_CAT_EXT
 	TOK_CAT_TITLE    = query.TOK_CAT_TITLE
 	TOK_CAT_AUTHOR   = query.TOK_CAT_AUTHOR
 	TOK_CAT_DATE     = query.TOK_CAT_DATE
@@ -30,6 +32,7 @@ const (
 	TOK_CAT_TAGS     = query.TOK_CAT_TAGS
 	TOK_CAT_HEADINGS = query.TOK_CAT_HEADINGS
 	TOK_CAT_LINKS    = query.TOK_CAT_LINKS
+	TOK_CAT_IMAGES   = query.TOK_CAT_IMAGES
 	TOK_CAT_META     = query.TOK_CAT_META
 	TOK_VAL_STR      = query.TOK_VAL_STR
 	TOK_VAL_DATETIME = query.TOK_VAL_DATETIME
@@ -50,6 +53,21 @@ func TestLex(t *testing.T) {
 		{"invalid token", `foo:bar`, []Token{
 			{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
 			{TOK_UNKNOWN, "foo:bar"},
+			{Type: TOK_CLAUSE_END},
+		}},
+		{"all categories test", `p:path e=md T:title a:author d:01010001 f:02020002 t:tag h:"# heading" l:link i:image m:meta`, []Token{
+			{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
+			{TOK_CAT_PATH, "p"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "path"},
+			{TOK_CAT_EXT, "e"}, {TOK_OP_EQ, "="}, {TOK_VAL_STR, "md"},
+			{TOK_CAT_TITLE, "T"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "title"},
+			{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "author"},
+			{TOK_CAT_DATE, "d"}, {TOK_OP_AP, ":"}, {TOK_VAL_DATETIME, "01010001"},
+			{TOK_CAT_FILETIME, "f"}, {TOK_OP_AP, ":"}, {TOK_VAL_DATETIME, "02020002"},
+			{TOK_CAT_TAGS, "t"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "tag"},
+			{TOK_CAT_HEADINGS, "h"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "# heading"},
+			{TOK_CAT_LINKS, "l"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "link"},
+			{TOK_CAT_IMAGES, "i"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "image"},
+			{TOK_CAT_META, "m"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "meta"},
 			{Type: TOK_CLAUSE_END},
 		}},
 		{"simple query", "a:a t:b d:01010001", []Token{
