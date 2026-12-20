@@ -203,6 +203,7 @@ func createSchema(db *sql.DB, version string) error {
 		return err
 	}
 
+
 	_, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_doc_paths ON Documents (path)")
 	if err != nil {
 		tx.Rollback()
@@ -227,7 +228,7 @@ func createSchema(db *sql.DB, version string) error {
 		return err
 	}
 
-	_, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_images_link ON Images(image)")
+	_, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_images_image ON Images(image)")
 	if err != nil {
 		tx.Rollback()
 		return err
@@ -238,6 +239,7 @@ func createSchema(db *sql.DB, version string) error {
 		tx.Rollback()
 		return err
 	}
+
 
 	_, err = tx.Exec(`
 	CREATE VIRTUAL TABLE IF NOT EXISTS Documents_fts
@@ -278,6 +280,21 @@ func createSchema(db *sql.DB, version string) error {
 		link, docId UNINDEXED,content=Links, tokenize="trigram"
 	)
 	`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	_, err = tx.Exec(`
+	CREATE VIRTUAL TABLE IF NOT EXISTS Images_fts
+	USING fts5 (
+		image, docId UNINDEXED,content=Images, tokenize="trigram"
+	)
+	`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
 
 	_, err = tx.Exec(`
 	CREATE TRIGGER IF NOT EXISTS trig_ai_authors
@@ -403,6 +420,47 @@ func createSchema(db *sql.DB, version string) error {
 	}
 
 	_, err = tx.Exec(`
+	CREATE TRIGGER IF NOT EXISTS trig_ai_images
+	AFTER INSERT ON Images
+	BEGIN
+		INSERT INTO Images_fts(rowid, image, docId)
+		VALUES (new.rowid, new.image, new.docId);
+	END
+	`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	_, err = tx.Exec(`
+	CREATE TRIGGER IF NOT EXISTS trig_ad_images
+	AFTER DELETE ON Images
+	BEGIN
+		INSERT INTO Images_fts(Images_fts, rowid, image, docId)
+		VALUES ('delete', old.rowid, old.image, old.docId);
+	END
+	`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	_, err = tx.Exec(`
+	CREATE TRIGGER IF NOT EXISTS trig_au_images
+	AFTER UPDATE ON Images
+	BEGIN
+		INSERT INTO Images_fts(Images_fts, rowid, image, docId)
+		VALUES ('delete', old.rowid, old.image, old.docId);
+		INSERT INTO Images_fts(rowid, image, docId)
+		VALUES (new.rowid, new.image, new.docId);
+	END
+	`)
+	if err != nil {
+		tx.Rollback()
+		return err
+	}
+
+	_, err = tx.Exec(`
 	CREATE TRIGGER IF NOT EXISTS trig_ai_doc
 	AFTER INSERT ON Documents
 	BEGIN
@@ -442,6 +500,8 @@ func createSchema(db *sql.DB, version string) error {
 		return err
 	}
 
+	fmt.Println("finished creating triggers")
+
 	_, err = tx.Exec(`
 	CREATE VIEW IF NOT EXISTS Search AS
 	SELECT
@@ -456,7 +516,7 @@ func createSchema(db *sql.DB, version string) error {
 		a_fts.author,
 		t_fts.tag,
 		l_fts.link,
-		imgs.image
+		i_fts.image
 	FROM Documents d
 	JOIN Documents_fts as d_fts ON d.id = d_fts.rowid
 	LEFT JOIN DocumentAuthors da ON d.id = da.docId
@@ -464,12 +524,14 @@ func createSchema(db *sql.DB, version string) error {
 	LEFT JOIN DocumentTags dt ON d.id = dt.docId
 	LEFT JOIN Tags_fts t_fts ON dt.tagId = t_fts.rowid
 	LEFT JOIN Links_fts l_fts ON d.id = l_fts.docId
-	LEFT JOIN Images imgs ON d.id = imgs.docId
+	LEFT JOIN Images_fts i_fts ON d.id = i_fts.docId
 	`)
 	if err != nil {
 		tx.Rollback()
 		return err
 	}
+
+	fmt.Println("finished creating views")
 
 	if _, err = tx.Exec("PRAGMA OPTIMIZE"); err != nil {
 		tx.Rollback()
@@ -604,7 +666,7 @@ func (q Query) Execute(ctx context.Context, artifact query.CompilationArtifact) 
 	}
 
 	compiledQuery := fmt.Sprintf(`
-	SELECT id, d.path, d.title, d.date, d.fileTime, d.headings, d.meta
+	SELECT id, d.path, d.docType, d.title, d.date, d.fileTime, d.headings, d.meta
 	FROM Documents d
 	JOIN (
 		SELECT DISTINCT docId

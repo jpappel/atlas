@@ -119,21 +119,23 @@ func (f *FillMany) documents(ctx context.Context, rows *sql.Rows) error {
 		defer rows.Close()
 	} else if cols, err := rows.ColumnTypes(); err != nil {
 		return err
-	} else if len(cols) != 7 {
+	} else if len(cols) != 8 {
 		return fmt.Errorf("Not enough columns to fill documents with")
 	} else if t := cols[0].DatabaseTypeName(); t != "INTEGER" {
 		return fmt.Errorf("Expected integer for id column fill, got %s", t)
 	} else if t := cols[1].DatabaseTypeName(); t != "TEXT" {
 		return fmt.Errorf("Expected text for path column fill, got %s", t)
 	} else if t := cols[2].DatabaseTypeName(); t != "TEXT" {
+		return fmt.Errorf("Exepected text for docType column fill, got %s", t)
+	} else if t := cols[3].DatabaseTypeName(); t != "TEXT" {
 		return fmt.Errorf("Expected text for title column fill, got %s", t)
-	} else if t := cols[3].DatabaseTypeName(); t != "INT" {
-		return fmt.Errorf("Expected integer for date column fill, got %s", t)
 	} else if t := cols[4].DatabaseTypeName(); t != "INT" {
+		return fmt.Errorf("Expected integer for date column fill, got %s", t)
+	} else if t := cols[5].DatabaseTypeName(); t != "INT" {
 		return fmt.Errorf("Expected integer for filetime column fill, got %s", t)
-	} else if t := cols[5].DatabaseTypeName(); t != "TEXT" {
+	} else if t := cols[6].DatabaseTypeName(); t != "TEXT" {
 		return fmt.Errorf("Expected text for headings column fill, got %s", t)
-	} else if t := cols[6].DatabaseTypeName(); t != "BLOB" {
+	} else if t := cols[7].DatabaseTypeName(); t != "BLOB" {
 		return fmt.Errorf("Expected text for meta column fill, got %s", t)
 	}
 
