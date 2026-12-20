@@ -13,10 +13,10 @@ import (
 
 type catType int
 
-// TODO: add parser types for ext and images
 const (
 	CAT_UNKNOWN catType = iota
 	CAT_PATH
+	CAT_EXT
 	CAT_TITLE
 	CAT_AUTHOR
 	CAT_DATE
@@ -24,6 +24,7 @@ const (
 	CAT_TAGS
 	CAT_HEADINGS
 	CAT_LINKS
+	CAT_IMAGES
 	CAT_META
 )
 
@@ -136,7 +137,7 @@ var _ Valuer = DatetimeValue{}
 
 // Return if OP_EQ behaves like set membership
 func (t catType) IsSet() bool {
-	return t == CAT_TAGS || t == CAT_AUTHOR || t == CAT_LINKS
+	return t == CAT_TAGS || t == CAT_AUTHOR || t == CAT_LINKS || t == CAT_IMAGES
 }
 
 func (t catType) IsOrdered() bool {
@@ -147,6 +148,8 @@ func (t catType) String() string {
 	switch t {
 	case CAT_PATH:
 		return "path"
+	case CAT_EXT:
+		return "extension"
 	case CAT_TITLE:
 		return "title"
 	case CAT_AUTHOR:
@@ -161,6 +164,8 @@ func (t catType) String() string {
 		return "headings"
 	case CAT_LINKS:
 		return "links"
+	case CAT_IMAGES:
+		return "images"
 	case CAT_META:
 		return "meta"
 	default:
@@ -204,6 +209,8 @@ func tokToCat(t queryTokenType) catType {
 	switch t {
 	case TOK_CAT_PATH:
 		return CAT_PATH
+	case TOK_CAT_EXT:
+		return CAT_EXT
 	case TOK_CAT_TITLE:
 		return CAT_TITLE
 	case TOK_CAT_AUTHOR:
@@ -218,6 +225,8 @@ func tokToCat(t queryTokenType) catType {
 		return CAT_HEADINGS
 	case TOK_CAT_LINKS:
 		return CAT_LINKS
+	case TOK_CAT_IMAGES:
+		return CAT_IMAGES
 	case TOK_CAT_META:
 		return CAT_META
 	default:
@@ -274,6 +283,7 @@ func (s *Statement) Simplify() {
 //
 // Requires sorted slice!
 func (s Statements) CategoryPartition() iter.Seq2[catType, Statements] {
+	// PERF: profile if checking if sorted first is actually more efficient than always sorting
 	if !slices.IsSortedFunc(s, StatementCmp) {
 		slices.SortFunc(s, StatementCmp)
 	}
@@ -494,7 +504,9 @@ func Parse(tokens []Token) (*Clause, error) {
 
 			stmt := Statement{Negated: true}
 			clause.Statements = append(clause.Statements, stmt)
-		case TOK_CAT_PATH, TOK_CAT_TITLE, TOK_CAT_AUTHOR, TOK_CAT_DATE, TOK_CAT_FILETIME, TOK_CAT_TAGS, TOK_CAT_HEADINGS, TOK_CAT_LINKS, TOK_CAT_META:
+		case TOK_CAT_PATH, TOK_CAT_EXT, TOK_CAT_FILETIME,
+			TOK_CAT_TITLE, TOK_CAT_AUTHOR, TOK_CAT_DATE, TOK_CAT_TAGS,
+			TOK_CAT_HEADINGS, TOK_CAT_LINKS, TOK_CAT_IMAGES, TOK_CAT_META:
 			if !prevToken.Type.Any(TOK_CLAUSE_OR, TOK_CLAUSE_AND, TOK_VAL_STR, TOK_VAL_DATETIME, TOK_OP_NEG, TOK_CLAUSE_END) {
 				return nil, &TokenError{
 					got:      token,
@@ -528,11 +540,7 @@ func Parse(tokens []Token) (*Clause, error) {
 				}
 			}
 
-			if prevToken.Type == TOK_OP_AP {
-				clause.Statements[len(clause.Statements)-1].Value = StringValue{"\"" + token.Value + "\""}
-			} else {
-				clause.Statements[len(clause.Statements)-1].Value = StringValue{token.Value}
-			}
+			clause.Statements[len(clause.Statements)-1].Value = StringValue{token.Value}
 		case TOK_VAL_DATETIME:
 			if !prevToken.Type.isDateOperation() {
 				return nil, &TokenError{
