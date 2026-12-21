@@ -3,6 +3,7 @@ package util
 import (
 	"iter"
 	"math"
+	"slices"
 	"strings"
 	"time"
 )
@@ -95,9 +96,9 @@ func FilterIter[E any](s []E, cond func(e E) bool) iter.Seq2[int, E] {
 // FilterIter but backwards
 func BackwardsFilterIter[E any](s []E, cond func(e E) bool) iter.Seq2[int, E] {
 	return func(yield func(int, E) bool) {
-		for i := len(s) - 1; i >= 0; i-- {
-			if cond(s[i]) {
-				if !yield(i, s[i]) {
+		for i, v := range slices.Backward(s) {
+			if cond(v) {
+				if !yield(i, v) {
 					return
 				}
 			}

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jpappel/atlas/pkg/data"
 	"github.com/jpappel/atlas/pkg/query"
 	"github.com/jpappel/atlas/pkg/util"
 )
@@ -68,32 +69,58 @@ func TestClause_Compile(t *testing.T) {
 			},
 			wantErr: nil,
 		},
-		// {
-		// 	name:    "set approximate",
-		// 	// TODO: add test
-		// 	root:    &query.Clause{Operator: query.COP_AND},
-		// 	want:    query.CompilationArtifact{},
-		// 	wantErr: nil,
-		// },
 		{
-			name: "set non-approximate",
+			name: "set approximate",
+			root: &query.Clause{
+				Operator: query.COP_AND,
+				Statements: query.Statements{
+					{
+						Category: query.CAT_AUTHOR,
+						Operator: query.OP_AP,
+						Value:    query.StringValue{"ZZ Packer"},
+					},
+				},
+			},
+			want: query.CompilationArtifact{
+				Query: "( author IS NOT NULL AND author MATCH ? ) ",
+				Args:  []any{`"ZZ Packer"`},
+			},
+			wantErr: nil,
+		},
+		{
+			name: "fts approximate",
+			root: &query.Clause{
+				Operator: query.COP_AND,
+				Statements: query.Statements{
+					{
+						Category: query.CAT_TITLE,
+						Operator: query.OP_AP,
+						Value:    query.StringValue{S: "Drinking Coffee Else"},
+					},
+				},
+			},
+			want: query.CompilationArtifact{
+				Query: "( title IS NOT NULL AND title MATCH ? ) ",
+				Args:  []any{`"Drinking Coffee Else"`},
+			},
+			wantErr: nil,
+		},
+		{
+			name: "set inclusion/exclusion",
 			root: &query.Clause{
 				Operator: query.COP_AND,
 				Statements: []query.Statement{
 					{
-						Negated:  false,
 						Category: query.CAT_TAGS,
 						Operator: query.OP_EQ,
 						Value:    query.StringValue{"abc"},
 					},
 					{
-						Negated:  false,
 						Category: query.CAT_TAGS,
 						Operator: query.OP_EQ,
 						Value:    query.StringValue{"def"},
 					},
 					{
-						Negated:  false,
 						Category: query.CAT_AUTHOR,
 						Operator: query.OP_NE,
 						Value:    query.StringValue{"ghi"},
@@ -107,13 +134,16 @@ func TestClause_Compile(t *testing.T) {
 			wantErr: nil,
 		},
 		// {
-		// 	name:    "general",
+		// 	name:    "general",,,
 		// 	// TODO: add test
 		// 	root:    &query.Clause{Operator: query.COP_AND},
 		// 	want:    query.CompilationArtifact{},
 		// 	wantErr: nil,
 		// },
 	}
+
+	q := data.NewMemQuery("compiler-test")
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, gotErr := tt.root.Compile()
@@ -137,9 +167,17 @@ func TestClause_Compile(t *testing.T) {
 			for i := range min(gl, wl) {
 				gA, wA := got.Args[i], tt.want.Args[i]
 				if got.Args[i] != tt.want.Args[i] {
-					t.Errorf("Arg %d: Got %v wanted %v", i, gA, wA)
+					t.Errorf("Arg[%d]: Got %v wanted %v", i, gA, wA)
 				}
 			}
+
+			if !t.Failed() {
+				// TODO: check if the artifact actually executes in sqlite
+				if _, err := q.Execute(t.Context(), got); err != nil {
+					t.Error("Failed to execute compilation artifact:", err)
+				}
+			}
+
 		})
 	}
 }

@@ -23,6 +23,7 @@ type IndexFlags struct {
 func NewIndexFlagSet(flags *IndexFlags) *flag.FlagSet {
 	fs := flag.NewFlagSet("index", flag.ExitOnError)
 	flags.ParseLinks = true
+	flags.ParseImages = true
 	flags.ParseMeta = true
 	flags.ParseHeadings = true
 	fs.BoolVar(&flags.IgnoreDateError, "ignoreBadDates", false, "ignore malformed dates while indexing")
@@ -39,10 +40,15 @@ func NewIndexFlagSet(flags *IndexFlags) *flag.FlagSet {
 		flags.ParseLinks = false
 		return nil
 	})
+	fs.BoolFunc("ignoreImages", "don't parse file contents for images", func(s string) error {
+		flags.ParseImages = false
+		return nil
+	})
 	fs.BoolVar(&flags.IgnoreHidden, "ignoreHidden", false, "ignore hidden files while crawling")
 
 	customFilters := false
 	flags.Filters = index.DefaultFilters()
+	flags.PdfFilters = index.DefaultPdfFilters()
 	fs.Func("filter",
 		"accept or reject files from indexing, applied in supplied order"+
 			"\n(default Ext_.md, MaxSize_204800, YAMLHeader, ExcludeParent_templates)\n"+
@@ -63,7 +69,7 @@ func NewIndexFlagSet(flags *IndexFlags) *flag.FlagSet {
 	fs.Func("pdfFilter",
 		"accept or reject pdf files from indexing, applied in supplied order"+
 			"\n(default Ext_.pdf, MaxSize_104857600, PdfMagic\n"+
-			index.FilterHelp,
+			"see -filter for options",
 		func(s string) error {
 			if !customFilters {
 				flags.PdfFilters = flags.PdfFilters[:0]

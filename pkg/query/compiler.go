@@ -41,7 +41,8 @@ func (s Statements) buildCompile(b *strings.Builder, delim string) ([]any, error
 		switch cat {
 		case CAT_PATH:
 			catStr = "path "
-		// TODO: extension category
+		case CAT_EXT:
+			catStr = "docType "
 		case CAT_AUTHOR:
 			catStr = "author "
 		case CAT_DATE:
@@ -50,7 +51,8 @@ func (s Statements) buildCompile(b *strings.Builder, delim string) ([]any, error
 			catStr = "fileTime "
 		case CAT_LINKS:
 			catStr = "link "
-		// TODO: images category
+		case CAT_IMAGES:
+			catStr = "image "
 		case CAT_META:
 			catStr = "meta "
 		case CAT_TAGS:
@@ -163,7 +165,7 @@ func (s Statements) buildCompile(b *strings.Builder, delim string) ([]any, error
 					b.WriteString(opStr)
 					arg, ok := stmt.Value.buildCompile(b)
 					if ok {
-						args = append(args, arg)
+						args = append(args, `"`+arg+`"`)
 					}
 					if idx != len(opStmts)-1 {
 						b.WriteString(" ")
@@ -205,29 +207,48 @@ func (s Statements) buildCompile(b *strings.Builder, delim string) ([]any, error
 					b.WriteString("( ")
 					b.WriteString(catStr)
 					b.WriteString("IS NOT NULL AND ")
-				}
-				for _, stmt := range opStmts {
-					if stmt.Negated {
-						// FIXME: doesn't evaluate correctly for when using MATCH operator in SQL
-						//        a potential fix for negated statements is using an EXCEPT-like subquery
-						b.WriteString("NOT ")
-					}
-					b.WriteString(catStr)
-					b.WriteString(opStr)
-					arg, ok := stmt.Value.buildCompile(b)
-					if ok {
-						args = append(args, arg)
-					}
-					b.WriteByte(' ')
-					if idx != len(opStmts)-1 {
-						b.WriteString(delim)
+
+					for _, stmt := range opStmts {
+						if stmt.Negated {
+							// FIXME: doesn't evaluate correctly when using MATCH operator in SQL.
+							//        A potential fix for negated statements is using an EXCEPT-like subquery
+							b.WriteString("NOT ")
+						}
+						b.WriteString(catStr)
+						b.WriteString(opStr)
+						arg, ok := stmt.Value.buildCompile(b)
+						if ok {
+							args = append(args, `"`+arg+`"`)
+						}
 						b.WriteByte(' ')
+						if idx != len(opStmts)-1 {
+							b.WriteString(delim)
+							b.WriteByte(' ')
+						}
+						idx++
+						sCount++
 					}
-					idx++
-					sCount++
-				}
-				if op == OP_AP {
+
 					b.WriteString(") ")
+				} else {
+					for _, stmt := range opStmts {
+						if stmt.Negated {
+							b.WriteString("NOT ")
+						}
+						b.WriteString(catStr)
+						b.WriteString(opStr)
+						arg, ok := stmt.Value.buildCompile(b)
+						if ok {
+							args = append(args, arg)
+						}
+						b.WriteByte(' ')
+						if idx != len(opStmts)-1 {
+							b.WriteString(delim)
+							b.WriteByte(' ')
+						}
+						idx++
+						sCount++
+					}
 				}
 			}
 

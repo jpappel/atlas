@@ -370,7 +370,7 @@ func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.C
 	}
 	pdf.Tags = info.Keywords
 
-	// TODO: consider placing page numbers in field
+	// NOTE: consider placing page numbers in field
 	if opts.ParseHeadings {
 		toplevel, err := pdfcpu_api.Bookmarks(ctx, f, pdfConf)
 		if err != nil {
@@ -423,7 +423,6 @@ func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.C
 		pdf.Headings = b.String()
 	}
 
-	// TODO: get links
 	if opts.ParseLinks {
 		docAnnots, err := pdfcpu_api.Annotations(ctx, f, pageRange, pdfConf)
 		if err != nil {

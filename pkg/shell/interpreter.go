@@ -192,8 +192,8 @@ func (inter *Interpreter) Eval(w io.Writer, tokens []IToken) (bool, error) {
 	stack := make([]Value, 0, 5)
 	var ok bool
 out:
-	for i := len(tokens) - 1; i >= 0; i-- {
-		t := tokens[i]
+	for _, t := range slices.Backward(tokens) {
+		
 		top := len(stack) - 1
 		if top >= STACK_LIMIT {
 			return false, fmt.Errorf("Stack Limit of %d exceeded", STACK_LIMIT)

@@ -15,20 +15,6 @@ import (
 	"github.com/mattn/go-sqlite3"
 )
 
-// _ = `
-// CREATE VIEW IF NOT EXISTS search2 AS
-// SELECT
-// 	*
-// FROM Documents d
-// JOIN Documents_fts AS d_fts ON d.id = d_fts.rowid
-//
-// DocumentAuthors AS da
-// JOIN Authors_fts AS a_fts ON da.authorId = a_fts.rowid
-//
-// DocumentTags AS dt
-// JOIN Tags_fts AS t_fts ON dt.tagId = t_fts.rowid
-// `
-
 type Query struct {
 	db *sql.DB
 }
@@ -65,6 +51,10 @@ func BatchQuery[T any](query string, start string, val string, delim string, sto
 func NewQuery(filename string, version string) *Query {
 	query := &Query{NewDB(filename, version)}
 	return query
+}
+
+func NewMemQuery(version string) *Query {
+	return &Query{NewMemDB(version)}
 }
 
 func NewDB(filename string, version string) *sql.DB {
@@ -203,7 +193,6 @@ func createSchema(db *sql.DB, version string) error {
 		return err
 	}
 
-
 	_, err = tx.Exec("CREATE INDEX IF NOT EXISTS idx_doc_paths ON Documents (path)")
 	if err != nil {
 		tx.Rollback()
@@ -240,11 +229,10 @@ func createSchema(db *sql.DB, version string) error {
 		return err
 	}
 
-
 	_, err = tx.Exec(`
 	CREATE VIRTUAL TABLE IF NOT EXISTS Documents_fts
 	USING fts5 (
-		path, headings, title, meta, content=Documents, content_rowid=id, tokenize="trigram"
+		path, docType, headings, title, meta, content=Documents, content_rowid=id, tokenize="trigram"
 	)
 	`)
 	if err != nil {
@@ -500,13 +488,11 @@ func createSchema(db *sql.DB, version string) error {
 		return err
 	}
 
-	fmt.Println("finished creating triggers")
-
 	_, err = tx.Exec(`
 	CREATE VIEW IF NOT EXISTS Search AS
 	SELECT
 		d.id AS docId,
-		d.docType as docType,
+		d_fts.docType,
 		d_fts.path,
 		d_fts.title,
 		d.date,
@@ -530,8 +516,6 @@ func createSchema(db *sql.DB, version string) error {
 		tx.Rollback()
 		return err
 	}
-
-	fmt.Println("finished creating views")
 
 	if _, err = tx.Exec("PRAGMA OPTIMIZE"); err != nil {
 		tx.Rollback()
