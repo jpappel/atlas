@@ -75,8 +75,9 @@ type Document struct {
 	DocType      DocType          `yaml:"-" json:"doctype"`
 	Date         time.Time        `yaml:"-" json:"date"`
 	Images       []string         `yaml:"-" json:"images"`
-	OtherMeta    string           `yaml:"-" json:"meta"`
-	parseOpts    ParseOpts
+	// TODO: add pageCount field
+	OtherMeta string `yaml:"-" json:"meta"`
+	parseOpts ParseOpts
 }
 
 type ParseOpts struct {
@@ -360,7 +361,6 @@ func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.C
 	if strings.TrimSpace(info.Author) == "" {
 		pdf.Authors = nil
 	} else {
-		// TODO: check if this is the standard for delimiting multiple authors
 		authors := strings.Split(info.Author, ";")
 		trimmedAuthors := make([]string, len(authors))
 		for i, author := range authors {
@@ -450,16 +450,18 @@ func ParsePdf(ctx context.Context, path string, opts ParseOpts, pdfConf *model.C
 		}
 	}
 
-	if opts.ParseImages {
-		images, err := pdfcpu_api.ListImages(ctx, f, pageRange, pdfConf)
-		if err != nil {
-			return nil, err
-		}
-		// NOTE: for some *interesting* reason pdfcpu prepends a string of how many
-		//       images were found in the pdf to the slice, a data structure which
-		//       already tracks its length...
-		pdf.Images = images[1:]
-	}
+	// NOTE: Pdfs do not store information meaningful for atlas in a standard way
+	//       so ignoring it is perfectly fine.
+	//if opts.ParseImages {
+	//	images, err := pdfcpu_api.ListImages(ctx, f, pageRange, pdfConf)
+	//	if err != nil {
+	//		return nil, err
+	//	}
+	//	// NOTE: for some *interesting* reason pdfcpu prepends a string of how many
+	//	//       images were found in the pdf to the slice, a data structure which
+	//	//       already tracks its length...
+	//	pdf.Images = images[1:]
+	//}
 
 	return pdf, nil
 }
@@ -475,6 +477,8 @@ func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*Doc
 	for range numWorkers {
 		go func(jobs <-chan string, results chan<- *Document, wg *sync.WaitGroup) {
 			for path := range jobs {
+				// TODO: add deadline to context
+				ctx := context.Background()
 				var doc *Document
 				var err error
 				// NOTE: I assumed that the paths are in an optimal enough order
@@ -483,8 +487,7 @@ func ParseDocs(paths []string, numWorkers uint, opts ParseOpts) (map[string]*Doc
 				//       I'm guessing that a separate queue would shit up the file system access,
 				//       but I could be very wrong. I am too lazy to benchmark properly :)
 				if filepath.Ext(path) == ".pdf" {
-					// TODO: change context to one with deadline, some pdfs are big boys and should timeout
-					doc, err = ParsePdf(context.Background(), path, opts, DocParsePdfConf)
+					doc, err = ParsePdf(ctx, path, opts, DocParsePdfConf)
 				} else {
 					doc, err = ParseMd(path, opts)
 				}
@@ -532,7 +535,6 @@ func init() {
 		strings.Join([]string{linkHeading, headingPattern, imagePattern, linkPattern}, "|"),
 	)
 
-	// TODO: change to be user configurable
 	DocParsePdfConf = model.NewStatelessConfiguration()
 	DocParsePdfConf.Offline = true
 }

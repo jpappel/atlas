@@ -452,8 +452,8 @@ func createSchema(db *sql.DB, version string) error {
 	CREATE TRIGGER IF NOT EXISTS trig_ai_doc
 	AFTER INSERT ON Documents
 	BEGIN
-		INSERT INTO Documents_fts(rowid, path, headings, title, meta)
-		VALUES (new.id, new.path, new.headings, new.title, new.meta);
+		INSERT INTO Documents_fts(rowid, path, docType, headings, title, meta)
+		VALUES (new.id, new.path, new.docType, new.headings, new.title, new.meta);
 	END
 	`)
 	if err != nil {
@@ -465,8 +465,8 @@ func createSchema(db *sql.DB, version string) error {
 	CREATE TRIGGER IF NOT EXISTS trig_ad_doc
 	AFTER DELETE ON Documents
 	BEGIN
-		INSERT INTO Documents_fts(Documents_fts, rowid, path, headings, title, meta)
-		VALUES ('delete', old.id, old.path, old.headings, old.title, old.meta);
+		INSERT INTO Documents_fts(Documents_fts, rowid, path, docType, headings, title, meta)
+		VALUES ('delete', old.id, old.path, old.docType, old.headings, old.title, old.meta);
 	END
 	`)
 	if err != nil {
