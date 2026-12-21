@@ -172,7 +172,6 @@ func TestClause_Compile(t *testing.T) {
 			}
 
 			if !t.Failed() {
-				// TODO: check if the artifact actually executes in sqlite
 				if _, err := q.Execute(t.Context(), got); err != nil {
 					t.Error("Failed to execute compilation artifact:", err)
 				}

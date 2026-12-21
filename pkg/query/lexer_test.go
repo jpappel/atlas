@@ -70,6 +70,23 @@ func TestLex(t *testing.T) {
 			{TOK_CAT_META, "m"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "meta"},
 			{Type: TOK_CLAUSE_END},
 		}},
+		{"unordered operators test", `T:Rocannon T~World T="Planet of Exile" T!="City of Illusions" T/"Left Hand of Darkness"`, []Token{
+			{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
+			{TOK_CAT_TITLE, "T"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "Rocannon"},
+			{TOK_CAT_TITLE, "T"}, {TOK_OP_AP, "~"}, {TOK_VAL_STR, "World"},
+			{TOK_CAT_TITLE, "T"}, {TOK_OP_EQ, "="}, {TOK_VAL_STR, "Planet of Exile"},
+			{TOK_CAT_TITLE, "T"}, {TOK_OP_NE, "!="}, {TOK_VAL_STR, "City of Illusions"},
+			{TOK_CAT_TITLE, "T"}, {TOK_OP_RE, ":"}, {TOK_VAL_STR, "Left Hand of Darkness"},
+			{Type: TOK_CLAUSE_END},
+		}},
+		{"ordered operators test", `d<01 d<=02 d>=03 d>04`, []Token{
+			{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
+			{TOK_CAT_DATE, "d"}, {TOK_OP_LT, "<"}, {TOK_VAL_DATETIME, "01"},
+			{TOK_CAT_DATE, "d"}, {TOK_OP_LE, "<="}, {TOK_VAL_DATETIME, "02"},
+			{TOK_CAT_DATE, "d"}, {TOK_OP_GE, ">="}, {TOK_VAL_DATETIME, "03"},
+			{TOK_CAT_DATE, "d"}, {TOK_OP_GT, ">"}, {TOK_VAL_DATETIME, "04"},
+			{Type: TOK_CLAUSE_END},
+		}},
 		{"simple query", "a:a t:b d:01010001", []Token{
 			{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
 			{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "a"},
@@ -114,17 +131,17 @@ func TestLex(t *testing.T) {
 			{Type: TOK_CLAUSE_END},
 		}},
 		// FIXME: change parser so this test passes
-		// {"consecutive clause starts", "a:a (or (and a:b a:c) a:d)", []Token{
-		// 	{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
-		// 	{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "a"},
-		// 	{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_OR, "or"},
-		// 	{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
-		// 	{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "b"},
-		// 	{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "c"},
-		// 	{Type: TOK_CLAUSE_END},
-		// 	{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "d"},
-		// 	{Type: TOK_CLAUSE_END},
-		// }},
+		//{"consecutive clause starts", "a:a (or (and a:b a:c) a:d)", []Token{
+		//	{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
+		//	{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "a"},
+		//	{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_OR, "or"},
+		//	{Type: TOK_CLAUSE_START}, {TOK_CLAUSE_AND, "and"},
+		//	{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "b"},
+		//	{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "c"},
+		//	{Type: TOK_CLAUSE_END},
+		//	{TOK_CAT_AUTHOR, "a"}, {TOK_OP_AP, ":"}, {TOK_VAL_STR, "d"},
+		//	{Type: TOK_CLAUSE_END},
+		//}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
